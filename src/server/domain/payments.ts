@@ -109,11 +109,19 @@ export async function voidPayment(params: {
 
   if (payment.status === "VOIDED") throw new Error("Payment already voided");
 
-  const isOwnSameDay =
-    payment.cashierId === params.userId && isSameDay(payment.paidAt, new Date());
+  const isOwn = payment.cashierId === params.userId;
+  const isSameCalendarDay = isSameDay(payment.paidAt, new Date());
 
-  if (params.role === "CASHIER" && !isOwnSameDay) {
-    throw new Error("Cashier may only void own same-day payments");
+  // Cashiers may only void their own payments posted today (calendar day on server).
+  if (params.role === "CASHIER") {
+    if (!isOwn) {
+      throw new Error("You can only void payments you posted yourself");
+    }
+    if (!isSameCalendarDay) {
+      throw new Error(
+        "Cashiers can only void payments posted today. Ask Billing or Admin to void older receipts.",
+      );
+    }
   }
 
   await prisma.$transaction(async (tx) => {

@@ -9,9 +9,9 @@ import { PaymentDesk } from "@/components/payments/payment-desk";
 export default async function PaymentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ receipt?: string }>;
+  searchParams: Promise<{ receipt?: string; error?: string; voided?: string }>;
 }) {
-  const { receipt } = await searchParams;
+  const { receipt, error, voided } = await searchParams;
   const session = await auth();
   const role = session?.user?.role as Role | undefined;
   const userId = session?.user?.id;
@@ -43,6 +43,8 @@ export default async function PaymentsPage({
       canPrint={canPrint}
       canVoid={canVoid}
       receiptId={receipt}
+      flashError={error}
+      flashSuccess={voided ? "Payment voided" : undefined}
       todayPayments={todayPayments.map((p) => ({
         id: p.id,
         receiptNo: p.receiptNo,

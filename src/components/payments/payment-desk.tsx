@@ -94,12 +94,16 @@ export function PaymentDesk({
   canPrint,
   canVoid,
   receiptId,
+  flashError,
+  flashSuccess,
 }: {
   currency: string;
   todayPayments: TodayPayment[];
   canPrint: boolean;
   canVoid: boolean;
   receiptId?: string;
+  flashError?: string;
+  flashSuccess?: string;
 }) {
   const router = useRouter();
   const listboxId = useId();
@@ -250,6 +254,22 @@ export function PaymentDesk({
 
   return (
     <div className="space-y-4">
+      {flashError ? (
+        <div
+          role="alert"
+          className="rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+        >
+          {flashError}
+        </div>
+      ) : null}
+      {flashSuccess ? (
+        <div
+          role="status"
+          className="rounded-md border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
+        >
+          {flashSuccess}
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Payment desk</h1>

@@ -213,18 +213,26 @@ export async function postPaymentAction(formData: FormData) {
 
 export async function voidPaymentAction(formData: FormData) {
   const session = await requirePermission("accounts.read");
-  const role = session.user.role;
+  const role = session.user.role as Role;
   const { hasPermission } = await import("@/server/auth/permissions");
   const allowed =
     hasPermission(role, "payments.void") || hasPermission(role, "payments.void_own_same_day");
-  if (!allowed) throw new Error("Forbidden");
-  await voidPayment({
-    paymentId: String(formData.get("paymentId")),
-    userId: session.user.id,
-    role,
-    reason: String(formData.get("reason") || "Voided"),
-  });
+  if (!allowed) {
+    redirect("/app/payments?error=" + encodeURIComponent("You do not have permission to void payments"));
+  }
+  try {
+    await voidPayment({
+      paymentId: String(formData.get("paymentId")),
+      userId: session.user.id,
+      role,
+      reason: String(formData.get("reason") || "Voided"),
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Void failed";
+    redirect(`/app/payments?error=${encodeURIComponent(message)}`);
+  }
   revalidatePath("/app/payments");
+  redirect("/app/payments?voided=1");
 }
 
 export async function postAdjustmentAction(formData: FormData) {
