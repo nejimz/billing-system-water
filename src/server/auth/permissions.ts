@@ -24,6 +24,7 @@ export type Permission =
   | "bills.print"
   | "adjustments.post"
   | "payments.post"
+  | "payments.print"
   | "payments.void"
   | "payments.void_own_same_day"
   | "notes.create"
@@ -61,6 +62,7 @@ const ALL: Permission[] = [
   "bills.print",
   "adjustments.post",
   "payments.post",
+  "payments.print",
   "payments.void",
   "payments.void_own_same_day",
   "notes.create",
@@ -96,6 +98,7 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "bills.cancel",
     "bills.print",
     "adjustments.post",
+    "payments.print",
     "payments.void",
     "notes.create",
     "reports.billing",
@@ -123,6 +126,7 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "tariffs.read",
     "bills.print",
     "payments.post",
+    "payments.print",
     "payments.void_own_same_day",
     "notes.create",
     "reports.collections",

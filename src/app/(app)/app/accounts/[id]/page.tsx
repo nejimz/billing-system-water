@@ -2,8 +2,11 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { formatMoney, formatM3 } from "@/lib/utils";
 import { getOrgCurrency } from "@/lib/org";
+import { auth } from "@/auth";
+import { hasPermission } from "@/server/auth/permissions";
 import { addNoteAction, postAdjustmentAction } from "@/server/actions";
 import { agingBuckets } from "@/server/domain/payments";
+import type { Role } from "@prisma/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +19,10 @@ export default async function AccountDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const session = await auth();
+  const role = session?.user?.role as Role | undefined;
+  const canPrint = role ? hasPermission(role, "payments.print") : false;
+
   const [currency, account] = await Promise.all([
     getOrgCurrency(),
     prisma.account.findUnique({
@@ -195,11 +202,23 @@ export default async function AccountDetailPage({
           </CardHeader>
           <CardContent className="text-sm">
             {account.payments.map((p) => (
-              <div key={p.id} className="flex justify-between border-b py-2">
+              <div key={p.id} className="flex items-center justify-between gap-2 border-b py-2">
                 <span>
                   {p.receiptNo} <Badge variant="muted">{p.status}</Badge>
                 </span>
-                <span>{formatMoney(p.amountCents, currency)}</span>
+                <span className="flex items-center gap-3">
+                  {formatMoney(p.amountCents, currency)}
+                  {canPrint && p.receiptNo ? (
+                    <a
+                      href={`/api/receipts/${p.id}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-sky-600 hover:underline dark:text-sky-400"
+                    >
+                      {p.pdfPath ? "Reprint" : "Print"}
+                    </a>
+                  ) : null}
+                </span>
               </div>
             ))}
           </CardContent>

@@ -82,6 +82,13 @@ export async function generateReceiptPdf(paymentId: string) {
     doc.fontSize(14).text("PAYMENT RECEIPT");
     doc.fontSize(10);
     doc.text(`Receipt: ${payment.receiptNo}`);
+    doc.text(`Status: ${payment.status}`);
+    if (payment.status === "VOIDED") {
+      doc.fillColor("red").fontSize(16).text("VOIDED", { align: "center" });
+      doc.fillColor("black").fontSize(10);
+      if (payment.voidReason) doc.text(`Void reason: ${payment.voidReason}`);
+      doc.moveDown();
+    }
     doc.text(`Account: ${payment.account.accountNo}`);
     doc.text(`Customer: ${payment.account.customer.name}`);
     doc.text(`Amount: ${formatMoney(payment.amountCents, settings?.currency)}`);

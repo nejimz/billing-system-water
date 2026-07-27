@@ -1,7 +1,10 @@
 import { prisma } from "@/lib/db";
 import { formatMoney } from "@/lib/utils";
 import { getOrgCurrency } from "@/lib/org";
+import { auth } from "@/auth";
+import { hasPermission } from "@/server/auth/permissions";
 import { postPaymentAction, voidPaymentAction } from "@/server/actions";
+import type { Role } from "@prisma/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +12,10 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export default async function PaymentsPage() {
+  const session = await auth();
+  const role = session?.user?.role as Role | undefined;
+  const canPrint = role ? hasPermission(role, "payments.print") : false;
+
   const [currency, accounts, payments] = await Promise.all([
     getOrgCurrency(),
     prisma.account.findMany({
@@ -96,15 +103,27 @@ export default async function PaymentsPage() {
                   </td>
                   <td>{p.cashier?.name ?? "—"}</td>
                   <td>
-                    {p.status === "POSTED" ? (
-                      <form action={voidPaymentAction} className="flex gap-1">
-                        <input type="hidden" name="paymentId" value={p.id} />
-                        <Input name="reason" placeholder="Reason" className="h-8 w-28" required />
-                        <Button size="sm" variant="destructive" type="submit">
-                          Void
-                        </Button>
-                      </form>
-                    ) : null}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {canPrint && p.receiptNo ? (
+                        <a
+                          href={`/api/receipts/${p.id}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-sm text-sky-600 hover:underline dark:text-sky-400"
+                        >
+                          {p.pdfPath ? "Reprint" : "Print"}
+                        </a>
+                      ) : null}
+                      {p.status === "POSTED" ? (
+                        <form action={voidPaymentAction} className="flex gap-1">
+                          <input type="hidden" name="paymentId" value={p.id} />
+                          <Input name="reason" placeholder="Reason" className="h-8 w-28" required />
+                          <Button size="sm" variant="destructive" type="submit">
+                            Void
+                          </Button>
+                        </form>
+                      ) : null}
+                    </div>
                   </td>
                 </tr>
               ))}
