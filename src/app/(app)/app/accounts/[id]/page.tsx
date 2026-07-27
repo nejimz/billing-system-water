@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { formatMoney, formatM3 } from "@/lib/utils";
+import { getOrgCurrency } from "@/lib/org";
 import { addNoteAction, postAdjustmentAction } from "@/server/actions";
 import { agingBuckets } from "@/server/domain/payments";
 import { Badge } from "@/components/ui/badge";
@@ -15,18 +16,21 @@ export default async function AccountDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const account = await prisma.account.findUnique({
-    where: { id },
-    include: {
-      customer: true,
-      zone: true,
-      tariffPlan: true,
-      bills: { orderBy: { createdAt: "desc" }, take: 20 },
-      payments: { orderBy: { paidAt: "desc" }, take: 20 },
-      notes: { orderBy: { createdAt: "desc" }, include: { createdBy: true }, take: 20 },
-      connections: { include: { meters: true } },
-    },
-  });
+  const [currency, account] = await Promise.all([
+    getOrgCurrency(),
+    prisma.account.findUnique({
+      where: { id },
+      include: {
+        customer: true,
+        zone: true,
+        tariffPlan: true,
+        bills: { orderBy: { createdAt: "desc" }, take: 20 },
+        payments: { orderBy: { paidAt: "desc" }, take: 20 },
+        notes: { orderBy: { createdAt: "desc" }, include: { createdBy: true }, take: 20 },
+        connections: { include: { meters: true } },
+      },
+    }),
+  ]);
   if (!account) notFound();
 
   const oldestDue = account.bills.find((b) =>
@@ -49,7 +53,7 @@ export default async function AccountDetailPage({
             <CardTitle className="text-sm text-slate-500 dark:text-slate-400">Balance</CardTitle>
           </CardHeader>
           <CardContent className="text-xl font-semibold">
-            {formatMoney(account.balanceCents)}
+            {formatMoney(account.balanceCents, currency)}
           </CardContent>
         </Card>
         <Card>
@@ -71,10 +75,10 @@ export default async function AccountDetailPage({
             <CardTitle className="text-sm text-slate-500 dark:text-slate-400">Aging</CardTitle>
           </CardHeader>
           <CardContent className="text-xs space-y-1">
-            <div>0–30: {formatMoney(aging.current)}</div>
-            <div>31–60: {formatMoney(aging.d30)}</div>
-            <div>61–90: {formatMoney(aging.d60)}</div>
-            <div>90+: {formatMoney(aging.d90)}</div>
+            <div>0–30: {formatMoney(aging.current, currency)}</div>
+            <div>31–60: {formatMoney(aging.d30, currency)}</div>
+            <div>61–90: {formatMoney(aging.d60, currency)}</div>
+            <div>90+: {formatMoney(aging.d90, currency)}</div>
           </CardContent>
         </Card>
       </div>
@@ -168,7 +172,7 @@ export default async function AccountDetailPage({
                 <span>
                   {b.invoiceNo ?? "DRAFT"} <Badge variant="muted">{b.status}</Badge>
                 </span>
-                <span>{formatMoney(b.totalCents)}</span>
+                <span>{formatMoney(b.totalCents, currency)}</span>
               </div>
             ))}
           </CardContent>
@@ -183,7 +187,7 @@ export default async function AccountDetailPage({
                 <span>
                   {p.receiptNo} <Badge variant="muted">{p.status}</Badge>
                 </span>
-                <span>{formatMoney(p.amountCents)}</span>
+                <span>{formatMoney(p.amountCents, currency)}</span>
               </div>
             ))}
           </CardContent>

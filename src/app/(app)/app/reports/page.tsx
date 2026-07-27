@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { prisma } from "@/lib/db";
 import { formatMoney, formatM3 } from "@/lib/utils";
+import { getOrgCurrency } from "@/lib/org";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getReportAnalytics, parseReportPeriod } from "@/server/domain/reports";
 import { ReportsFilters } from "@/components/reports/reports-filters";
@@ -19,7 +20,8 @@ export default async function ReportsPage({
   const period = parseReportPeriod(params.period);
   const zoneId = params.zone || "";
 
-  const [analytics, zones, bills, payments, missing, accounts] = await Promise.all([
+  const [currency, analytics, zones, bills, payments, missing, accounts] = await Promise.all([
+    getOrgCurrency(),
     getReportAnalytics({ period, zoneId: zoneId || null }),
     prisma.zone.findMany({ where: { active: true }, orderBy: { code: "asc" } }),
     prisma.bill.findMany({
@@ -94,13 +96,14 @@ export default async function ReportsPage({
         collectionRatePct={analytics.kpis.collectionRatePct}
         openArCents={analytics.kpis.openArCents}
         exceptionReadings={analytics.kpis.exceptionReadings}
+        currency={currency}
       />
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <BilledCollectedChart data={analytics.billedVsCollected} />
-        <AgingChart data={analytics.aging} />
+        <BilledCollectedChart data={analytics.billedVsCollected} currency={currency} />
+        <AgingChart data={analytics.aging} currency={currency} />
         <ConsumptionZoneChart data={analytics.consumptionByZone} />
-        <PaymentMethodsChart data={analytics.paymentMethods} />
+        <PaymentMethodsChart data={analytics.paymentMethods} currency={currency} />
       </div>
 
       <Card>
@@ -130,7 +133,7 @@ export default async function ReportsPage({
                   <td className="py-2">{b.invoiceNo}</td>
                   <td>{b.account.accountNo}</td>
                   <td>{b.status}</td>
-                  <td>{formatMoney(b.totalCents)}</td>
+                  <td>{formatMoney(b.totalCents, currency)}</td>
                 </tr>
               ))}
             </tbody>
@@ -158,7 +161,7 @@ export default async function ReportsPage({
                   <td className="py-2">{p.receiptNo}</td>
                   <td>{p.account.accountNo}</td>
                   <td>{p.cashier?.name ?? "—"}</td>
-                  <td>{formatMoney(p.amountCents)}</td>
+                  <td>{formatMoney(p.amountCents, currency)}</td>
                 </tr>
               ))}
             </tbody>
@@ -177,7 +180,7 @@ export default async function ReportsPage({
                 <span>
                   {a.accountNo} — {a.customer.name}
                 </span>
-                <span>{formatMoney(a.balanceCents)}</span>
+                <span>{formatMoney(a.balanceCents, currency)}</span>
               </div>
             ))}
           </CardContent>

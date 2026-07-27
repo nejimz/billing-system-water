@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { formatMoney } from "@/lib/utils";
+import { getOrgCurrency } from "@/lib/org";
 import { createTariffAction } from "@/server/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,17 +8,20 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export default async function TariffsPage() {
-  const plans = await prisma.tariffPlan.findMany({
-    include: {
-      versions: {
-        where: { active: true },
-        orderBy: { effectiveFrom: "desc" },
-        take: 1,
-        include: { tiers: { orderBy: { sortOrder: "asc" } } },
+  const [currency, plans] = await Promise.all([
+    getOrgCurrency(),
+    prisma.tariffPlan.findMany({
+      include: {
+        versions: {
+          where: { active: true },
+          orderBy: { effectiveFrom: "desc" },
+          take: 1,
+          include: { tiers: { orderBy: { sortOrder: "asc" } } },
+        },
       },
-    },
-    orderBy: { code: "asc" },
-  });
+      orderBy: { code: "asc" },
+    }),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -91,7 +95,7 @@ export default async function TariffsPage() {
                 {v ? (
                   <>
                     <div className="mb-2">
-                      Fixed: {formatMoney(v.fixedChargeCents)} · Effective{" "}
+                      Fixed: {formatMoney(v.fixedChargeCents, currency)} · Effective{" "}
                       {v.effectiveFrom.toISOString().slice(0, 10)}
                     </div>
                     <ul className="space-y-1">
@@ -99,7 +103,7 @@ export default async function TariffsPage() {
                         <li key={t.id}>
                           {t.fromM3.toString()}
                           {t.toM3 ? `–${t.toM3.toString()}` : "+"} m³ @{" "}
-                          {formatMoney(t.rateCentsPerM3)}/m³
+                          {formatMoney(t.rateCentsPerM3, currency)}/m³
                         </li>
                       ))}
                     </ul>

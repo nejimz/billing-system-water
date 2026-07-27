@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { formatMoney } from "@/lib/utils";
+import { getOrgCurrency } from "@/lib/org";
 import { createAccountAction } from "@/server/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,7 +15,8 @@ export default async function AccountsPage({
   searchParams: Promise<{ q?: string }>;
 }) {
   const { q } = await searchParams;
-  const [customers, zones, tariffs, accounts] = await Promise.all([
+  const [currency, customers, zones, tariffs, accounts] = await Promise.all([
+    getOrgCurrency(),
     prisma.customer.findMany({ orderBy: { name: "asc" } }),
     prisma.zone.findMany({ where: { active: true }, orderBy: { code: "asc" } }),
     prisma.tariffPlan.findMany({ where: { active: true } }),
@@ -143,7 +145,7 @@ export default async function AccountsPage({
                   <td>
                     <Badge variant={a.status === "ACTIVE" ? "success" : "muted"}>{a.status}</Badge>
                   </td>
-                  <td>{formatMoney(a.balanceCents)}</td>
+                  <td>{formatMoney(a.balanceCents, currency)}</td>
                 </tr>
               ))}
             </tbody>

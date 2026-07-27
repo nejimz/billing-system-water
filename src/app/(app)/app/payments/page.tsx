@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { formatMoney } from "@/lib/utils";
+import { getOrgCurrency } from "@/lib/org";
 import { postPaymentAction, voidPaymentAction } from "@/server/actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -8,7 +9,8 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export default async function PaymentsPage() {
-  const [accounts, payments] = await Promise.all([
+  const [currency, accounts, payments] = await Promise.all([
+    getOrgCurrency(),
     prisma.account.findMany({
       where: { status: "ACTIVE" },
       include: { customer: true },
@@ -39,7 +41,7 @@ export default async function PaymentsPage() {
               <select name="accountId" required className="h-9 w-full rounded-md border px-2 text-sm">
                 {accounts.map((a) => (
                   <option key={a.id} value={a.id}>
-                    {a.accountNo} — {a.customer.name} (bal {formatMoney(a.balanceCents)})
+                    {a.accountNo} — {a.customer.name} (bal {formatMoney(a.balanceCents, currency)})
                   </option>
                 ))}
               </select>
@@ -87,7 +89,7 @@ export default async function PaymentsPage() {
                 <tr key={p.id} className="border-b border-slate-100">
                   <td className="py-2 font-medium">{p.receiptNo}</td>
                   <td>{p.account.accountNo}</td>
-                  <td>{formatMoney(p.amountCents)}</td>
+                  <td>{formatMoney(p.amountCents, currency)}</td>
                   <td>{p.method}</td>
                   <td>
                     <Badge variant={p.status === "POSTED" ? "success" : "danger"}>{p.status}</Badge>

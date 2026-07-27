@@ -89,7 +89,7 @@ model User {
 model OrgSettings {
   id              String   @id @default(cuid())
   orgName         String   @default("Water Utility")
-  currency        String   @default("USD")
+  currency        String   @default("PHP")
   taxRateBps      Int      @default(1800) // 18.00% in basis points
   dueDays         Int      @default(15)
   roundingMode    String   @default("HALF_UP")

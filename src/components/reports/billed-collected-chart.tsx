@@ -12,12 +12,15 @@ import {
   Legend,
 } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatMajor } from "@/lib/utils";
 import { CHART } from "./chart-theme";
 
 export function BilledCollectedChart({
   data,
+  currency,
 }: {
   data: { month: string; billed: number; collected: number }[];
+  currency: string;
 }) {
   const empty = data.every((d) => d.billed === 0 && d.collected === 0);
 
@@ -38,9 +41,7 @@ export function BilledCollectedChart({
               <YAxis tick={{ fontSize: 12 }} />
               <Tooltip
                 formatter={(value) =>
-                  typeof value === "number"
-                    ? value.toLocaleString(undefined, { style: "currency", currency: "USD" })
-                    : value
+                  typeof value === "number" ? formatMajor(value, currency) : value
                 }
               />
               <Legend />

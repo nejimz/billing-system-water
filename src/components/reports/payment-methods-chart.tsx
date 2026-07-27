@@ -2,12 +2,15 @@
 
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, Legend } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatMajor } from "@/lib/utils";
 import { METHOD_COLORS } from "./chart-theme";
 
 export function PaymentMethodsChart({
   data,
+  currency,
 }: {
   data: { method: string; amount: number }[];
+  currency: string;
 }) {
   return (
     <Card>
@@ -39,9 +42,7 @@ export function PaymentMethodsChart({
               </Pie>
               <Tooltip
                 formatter={(value) =>
-                  typeof value === "number"
-                    ? value.toLocaleString(undefined, { style: "currency", currency: "USD" })
-                    : value
+                  typeof value === "number" ? formatMajor(value, currency) : value
                 }
               />
               <Legend />

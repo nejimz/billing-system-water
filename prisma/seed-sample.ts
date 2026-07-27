@@ -95,7 +95,7 @@ async function ensureBase() {
     settings = await prisma.orgSettings.create({
       data: {
         orgName: "Demo Water Utility",
-        currency: "USD",
+        currency: "PHP",
         taxRateBps: 1800,
         dueDays: 15,
       },

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CURRENCY_OPTIONS } from "@/lib/utils";
 
 export default async function SettingsPage() {
   const [settings, zones] = await Promise.all([
@@ -11,11 +12,15 @@ export default async function SettingsPage() {
     prisma.zone.findMany({ orderBy: { code: "asc" } }),
   ]);
 
+  const currency = settings?.currency?.toUpperCase() || "PHP";
+
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Settings</h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400">Organization config and zones</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          Organization config and zones — currency applies across the app
+        </p>
       </div>
 
       {settings ? (
@@ -31,7 +36,23 @@ export default async function SettingsPage() {
               </div>
               <div className="space-y-1">
                 <Label>Currency</Label>
-                <Input name="currency" defaultValue={settings.currency} />
+                <select
+                  name="currency"
+                  defaultValue={currency}
+                  className="h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm dark:border-slate-600 dark:bg-slate-900"
+                >
+                  {CURRENCY_OPTIONS.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.label}
+                    </option>
+                  ))}
+                  {!CURRENCY_OPTIONS.some((c) => c.code === currency) ? (
+                    <option value={currency}>{currency}</option>
+                  ) : null}
+                </select>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Used for bills, payments, reports, and PDFs
+                </p>
               </div>
               <div className="space-y-1">
                 <Label>Tax rate %</Label>

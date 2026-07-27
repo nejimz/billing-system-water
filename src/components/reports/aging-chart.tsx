@@ -10,9 +10,16 @@ import {
   Tooltip,
 } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatMajor } from "@/lib/utils";
 import { CHART } from "./chart-theme";
 
-export function AgingChart({ data }: { data: { bucket: string; amount: number }[] }) {
+export function AgingChart({
+  data,
+  currency,
+}: {
+  data: { bucket: string; amount: number }[];
+  currency: string;
+}) {
   const empty = data.every((d) => d.amount === 0);
 
   return (
@@ -34,9 +41,7 @@ export function AgingChart({ data }: { data: { bucket: string; amount: number }[
               <YAxis type="category" dataKey="bucket" width={56} tick={{ fontSize: 12 }} />
               <Tooltip
                 formatter={(value) =>
-                  typeof value === "number"
-                    ? value.toLocaleString(undefined, { style: "currency", currency: "USD" })
-                    : value
+                  typeof value === "number" ? formatMajor(value, currency) : value
                 }
               />
               <Bar dataKey="amount" name="Amount" fill={CHART.rose} radius={[0, 4, 4, 0]} />

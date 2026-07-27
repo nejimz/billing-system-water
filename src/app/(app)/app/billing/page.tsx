@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { formatMoney, formatM3 } from "@/lib/utils";
+import { getOrgCurrency } from "@/lib/org";
 import {
   cancelBillAction,
   generateBillsAction,
@@ -12,7 +13,8 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export default async function BillingPage() {
-  const [zones, bills] = await Promise.all([
+  const [currency, zones, bills] = await Promise.all([
+    getOrgCurrency(),
     prisma.zone.findMany({ orderBy: { code: "asc" } }),
     prisma.bill.findMany({
       include: { account: { include: { customer: true } } },
@@ -88,7 +90,7 @@ export default async function BillingPage() {
                         {b.account.accountNo} — {b.account.customer.name}
                       </td>
                       <td>{formatM3(b.consumptionM3.toString())}</td>
-                      <td>{formatMoney(b.totalCents)}</td>
+                      <td>{formatMoney(b.totalCents, currency)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -135,8 +137,8 @@ export default async function BillingPage() {
                       {b.status}
                     </Badge>
                   </td>
-                  <td>{formatMoney(b.totalCents)}</td>
-                  <td>{formatMoney(b.amountPaidCents)}</td>
+                  <td>{formatMoney(b.totalCents, currency)}</td>
+                  <td>{formatMoney(b.amountPaidCents, currency)}</td>
                   <td>
                     {b.status !== "CANCELLED" && b.status !== "PAID" ? (
                       <form action={cancelBillAction} className="flex gap-1">

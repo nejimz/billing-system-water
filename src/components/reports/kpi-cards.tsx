@@ -7,18 +7,20 @@ export function KpiCards({
   collectionRatePct,
   openArCents,
   exceptionReadings,
+  currency,
 }: {
   billedCents: number;
   collectedCents: number;
   collectionRatePct: number;
   openArCents: number;
   exceptionReadings: number;
+  currency: string;
 }) {
   const cards = [
-    { label: "Billed", value: formatMoney(billedCents) },
-    { label: "Collected", value: formatMoney(collectedCents) },
+    { label: "Billed", value: formatMoney(billedCents, currency) },
+    { label: "Collected", value: formatMoney(collectedCents, currency) },
     { label: "Collection rate", value: `${collectionRatePct}%` },
-    { label: "Open AR", value: formatMoney(openArCents) },
+    { label: "Open AR", value: formatMoney(openArCents, currency) },
     { label: "Exception readings", value: String(exceptionReadings) },
   ];
 

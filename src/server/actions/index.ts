@@ -284,16 +284,25 @@ export async function updateSettingsAction(formData: FormData) {
   await requirePermission("settings.manage");
   const settings = await prisma.orgSettings.findFirst();
   if (!settings) return;
+  const currency = String(formData.get("currency") || "PHP")
+    .trim()
+    .toUpperCase();
   await prisma.orgSettings.update({
     where: { id: settings.id },
     data: {
       orgName: String(formData.get("orgName")),
-      currency: String(formData.get("currency")),
+      currency: /^[A-Z]{3}$/.test(currency) ? currency : "PHP",
       taxRateBps: Math.round(Number(formData.get("taxRate")) * 100),
       dueDays: Number(formData.get("dueDays")),
     },
   });
+  revalidatePath("/app");
   revalidatePath("/app/settings");
+  revalidatePath("/app/accounts");
+  revalidatePath("/app/billing");
+  revalidatePath("/app/payments");
+  revalidatePath("/app/reports");
+  revalidatePath("/app/tariffs");
 }
 
 export async function createTariffAction(formData: FormData) {

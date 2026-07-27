@@ -1,9 +1,11 @@
 import { prisma } from "@/lib/db";
 import { formatMoney } from "@/lib/utils";
+import { getOrgCurrency } from "@/lib/org";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export default async function DashboardPage() {
-  const [accounts, openBills, balanceAgg, exceptionReadings] = await Promise.all([
+  const [currency, accounts, openBills, balanceAgg, exceptionReadings] = await Promise.all([
+    getOrgCurrency(),
     prisma.account.count({ where: { status: "ACTIVE" } }),
     prisma.bill.count({ where: { status: { in: ["ISSUED", "PARTIALLY_PAID", "OVERDUE"] } } }),
     prisma.account.aggregate({ _sum: { balanceCents: true } }),
@@ -13,7 +15,7 @@ export default async function DashboardPage() {
   const cards = [
     { label: "Active accounts", value: String(accounts) },
     { label: "Open bills", value: String(openBills) },
-    { label: "AR balance", value: formatMoney(balanceAgg._sum.balanceCents ?? 0) },
+    { label: "AR balance", value: formatMoney(balanceAgg._sum.balanceCents ?? 0, currency) },
     { label: "Exception readings", value: String(exceptionReadings) },
   ];
 
@@ -27,7 +29,9 @@ export default async function DashboardPage() {
         {cards.map((c) => (
           <Card key={c.label}>
             <CardHeader>
-              <CardTitle className="text-sm font-medium text-slate-500 dark:text-slate-400">{c.label}</CardTitle>
+              <CardTitle className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                {c.label}
+              </CardTitle>
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-semibold">{c.value}</div>
