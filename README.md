@@ -1,36 +1,54 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Water Billing System (MVP)
 
-## Getting Started
+Single-organization water billing back-office built from [`PRD-water-billing-system.md`](./PRD-water-billing-system.md).
 
-First, run the development server:
+**Stack:** Next.js (TypeScript) · Prisma · PostgreSQL · Auth.js · BullMQ/Redis · Zod · Vitest
+
+## Quick start (Docker — recommended)
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cd /Users/mandot/projects/water-billing-system
+docker compose up -d --build
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+App: [http://localhost:3001](http://localhost:3001)  
+(Host port **3001** — 3000 is often used by other local containers.)
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Stop: `docker compose down`
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### Seed logins
 
-## Learn More
+Password for all: `password123`
 
-To learn more about Next.js, take a look at the following resources:
+| Email | Role |
+|-------|------|
+| admin@water.local | ADMIN |
+| billing@water.local | BILLING |
+| reader@water.local | READER |
+| cashier@water.local | CASHIER |
+| viewer@water.local | VIEWER |
+| csr@water.local | CSR |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### Happy path
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+1. Sign in as `admin@water.local` or `billing@water.local`
+2. Confirm seed account `A-1001` / meter `MTR-0001` (last reading 1000)
+3. **Readings** → enter current value e.g. `1025` for period dates
+4. **Billing** → generate drafts for the period → issue selected
+5. **Payments** (cashier/admin) → post payment against `A-1001`
+6. **Reports** / **Audit** → verify register and audit trail
 
-## Deploy on Vercel
+### Tests
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+npm test
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Tariff engine fixtures cover tiered charges, tax, rollover, arrears/credits.
+
+## Notes
+
+- Money is stored as **integer cents**
+- Issued bills are immutable; use cancel + reason (audited)
+- PDF files land under `storage/invoices` and `storage/receipts` (gitignored)
+- Not multi-tenant — one org per deployment

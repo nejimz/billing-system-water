@@ -1,0 +1,336 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  BILLING
+  READER
+  CASHIER
+  VIEWER
+  CSR
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  CLOSED
+  PENDING
+}
+
+enum MeterStatus {
+  ACTIVE
+  FAULTY
+  REPLACED
+  REMOVED
+}
+
+enum ReadingStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXCEPTION
+}
+
+enum BillStatus {
+  DRAFT
+  ISSUED
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  CHEQUE
+  MOBILE_MONEY
+  CARD
+}
+
+enum PaymentStatus {
+  POSTED
+  VOIDED
+}
+
+enum AdjustmentType {
+  CREDIT
+  DEBIT
+}
+
+enum CustomerClass {
+  RESIDENTIAL
+  COMMERCIAL
+  INDUSTRIAL
+  GOVERNMENT
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  name         String
+  passwordHash String
+  role         Role
+  active       Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  readings     MeterReading[] @relation("ReadingEnteredBy")
+  payments     Payment[]      @relation("PaymentCashier")
+  audits       AuditLog[]
+  notes        AccountNote[]
+}
+
+model OrgSettings {
+  id              String   @id @default(cuid())
+  orgName         String   @default("Water Utility")
+  currency        String   @default("USD")
+  taxRateBps      Int      @default(1800) // 18.00% in basis points
+  dueDays         Int      @default(15)
+  roundingMode    String   @default("HALF_UP")
+  spikeMultiplier Float    @default(3)
+  invoicePrefix   String   @default("INV")
+  receiptPrefix   String   @default("RCP")
+  nextInvoiceSeq  Int      @default(1)
+  nextReceiptSeq  Int      @default(1)
+  updatedAt       DateTime @updatedAt
+}
+
+model Zone {
+  id        String    @id @default(cuid())
+  code      String    @unique
+  name      String
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  accounts  Account[]
+  routes    Route[]
+}
+
+model Route {
+  id     String @id @default(cuid())
+  code   String @unique
+  name   String
+  zoneId String
+  zone   Zone   @relation(fields: [zoneId], references: [id])
+}
+
+model Customer {
+  id        String     @id @default(cuid())
+  name      String
+  idNumber  String?
+  phone     String?
+  email     String?
+  address   String?
+  active    Boolean    @default(true)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  accounts  Account[]
+}
+
+model Account {
+  id            String          @id @default(cuid())
+  accountNo     String          @unique
+  customerId    String
+  customer      Customer        @relation(fields: [customerId], references: [id])
+  zoneId        String
+  zone          Zone            @relation(fields: [zoneId], references: [id])
+  serviceAddress String
+  customerClass CustomerClass   @default(RESIDENTIAL)
+  status        AccountStatus   @default(ACTIVE)
+  tariffPlanId  String?
+  tariffPlan    TariffPlan?     @relation(fields: [tariffPlanId], references: [id])
+  balanceCents  Int             @default(0)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  connections   Connection[]
+  bills         Bill[]
+  payments      Payment[]
+  adjustments   Adjustment[]
+  notes         AccountNote[]
+}
+
+model Connection {
+  id        String   @id @default(cuid())
+  accountId String
+  account   Account  @relation(fields: [accountId], references: [id])
+  label     String?
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  meters    Meter[]
+}
+
+model Meter {
+  id            String      @id @default(cuid())
+  serialNo      String      @unique
+  connectionId  String
+  connection    Connection  @relation(fields: [connectionId], references: [id])
+  sizeMm        Int?
+  installDate   DateTime?
+  initialReading Decimal    @db.Decimal(14, 3)
+  lastReading   Decimal     @db.Decimal(14, 3)
+  status        MeterStatus @default(ACTIVE)
+  replacedById  String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  readings      MeterReading[]
+}
+
+model MeterReading {
+  id             String        @id @default(cuid())
+  meterId        String
+  meter          Meter         @relation(fields: [meterId], references: [id])
+  readingDate    DateTime
+  previousValue  Decimal       @db.Decimal(14, 3)
+  currentValue   Decimal       @db.Decimal(14, 3)
+  consumption    Decimal       @db.Decimal(14, 3)
+  estimated      Boolean       @default(false)
+  rollover       Boolean       @default(false)
+  status         ReadingStatus @default(PENDING)
+  exceptionFlags String[]      @default([])
+  notes          String?
+  enteredById    String?
+  enteredBy      User?         @relation("ReadingEnteredBy", fields: [enteredById], references: [id])
+  billingPeriod  String?
+  createdAt      DateTime      @default(now())
+  bills          Bill[]
+}
+
+model TariffPlan {
+  id          String         @id @default(cuid())
+  code        String         @unique
+  name        String
+  customerClass CustomerClass
+  active      Boolean        @default(true)
+  createdAt   DateTime       @default(now())
+  versions    TariffVersion[]
+  accounts    Account[]
+}
+
+model TariffVersion {
+  id             String      @id @default(cuid())
+  tariffPlanId   String
+  tariffPlan     TariffPlan  @relation(fields: [tariffPlanId], references: [id])
+  version        Int
+  effectiveFrom  DateTime
+  effectiveTo    DateTime?
+  fixedChargeCents Int
+  active         Boolean     @default(true)
+  tiers          TariffTier[]
+  createdAt      DateTime    @default(now())
+
+  @@unique([tariffPlanId, version])
+}
+
+model TariffTier {
+  id              String        @id @default(cuid())
+  tariffVersionId String
+  tariffVersion   TariffVersion @relation(fields: [tariffVersionId], references: [id], onDelete: Cascade)
+  fromM3          Decimal       @db.Decimal(14, 3)
+  toM3            Decimal?      @db.Decimal(14, 3)
+  rateCentsPerM3  Int
+  sortOrder       Int           @default(0)
+}
+
+model Bill {
+  id              String     @id @default(cuid())
+  accountId       String
+  account         Account    @relation(fields: [accountId], references: [id])
+  readingId       String?
+  reading         MeterReading? @relation(fields: [readingId], references: [id])
+  periodStart     DateTime
+  periodEnd       DateTime
+  invoiceNo       String?    @unique
+  status          BillStatus @default(DRAFT)
+  consumptionM3   Decimal    @db.Decimal(14, 3)
+  subtotalCents   Int
+  taxCents        Int
+  totalCents      Int
+  amountPaidCents Int        @default(0)
+  dueDate         DateTime?
+  issuedAt        DateTime?
+  cancelledAt     DateTime?
+  cancelReason    String?
+  pdfPath         String?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  lineItems       BillLineItem[]
+  allocations     PaymentAllocation[]
+}
+
+model BillLineItem {
+  id          String @id @default(cuid())
+  billId      String
+  bill        Bill   @relation(fields: [billId], references: [id], onDelete: Cascade)
+  code        String
+  description String
+  quantity    Decimal? @db.Decimal(14, 3)
+  unitCents   Int?
+  amountCents Int
+  sortOrder   Int    @default(0)
+}
+
+model Payment {
+  id             String        @id @default(cuid())
+  accountId      String
+  account        Account       @relation(fields: [accountId], references: [id])
+  amountCents    Int
+  method         PaymentMethod
+  status         PaymentStatus @default(POSTED)
+  receiptNo      String?       @unique
+  paidAt         DateTime      @default(now())
+  cashierId      String?
+  cashier        User?         @relation("PaymentCashier", fields: [cashierId], references: [id])
+  voidedAt       DateTime?
+  voidReason     String?
+  pdfPath        String?
+  createdAt      DateTime      @default(now())
+  allocations    PaymentAllocation[]
+}
+
+model PaymentAllocation {
+  id          String  @id @default(cuid())
+  paymentId   String
+  payment     Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  billId      String
+  bill        Bill    @relation(fields: [billId], references: [id])
+  amountCents Int
+}
+
+model Adjustment {
+  id          String         @id @default(cuid())
+  accountId   String
+  account     Account        @relation(fields: [accountId], references: [id])
+  type        AdjustmentType
+  reasonCode  String
+  reason      String
+  amountCents Int
+  createdAt   DateTime       @default(now())
+  createdById String?
+}
+
+model AccountNote {
+  id        String   @id @default(cuid())
+  accountId String
+  account   Account  @relation(fields: [accountId], references: [id])
+  body      String
+  createdById String?
+  createdBy User?    @relation(fields: [createdById], references: [id])
+  createdAt DateTime @default(now())
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id])
+  action     String
+  entityType String
+  entityId   String?
+  reason     String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+}

@@ -1,0 +1,194 @@
+import { notFound } from "next/navigation";
+import { prisma } from "@/lib/db";
+import { formatMoney, formatM3 } from "@/lib/utils";
+import { addNoteAction, postAdjustmentAction } from "@/server/actions";
+import { agingBuckets } from "@/server/domain/payments";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+
+export default async function AccountDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const account = await prisma.account.findUnique({
+    where: { id },
+    include: {
+      customer: true,
+      zone: true,
+      tariffPlan: true,
+      bills: { orderBy: { createdAt: "desc" }, take: 20 },
+      payments: { orderBy: { paidAt: "desc" }, take: 20 },
+      notes: { orderBy: { createdAt: "desc" }, include: { createdBy: true }, take: 20 },
+      connections: { include: { meters: true } },
+    },
+  });
+  if (!account) notFound();
+
+  const oldestDue = account.bills.find((b) =>
+    ["ISSUED", "PARTIALLY_PAID", "OVERDUE"].includes(b.status),
+  )?.dueDate;
+  const aging = agingBuckets(account.balanceCents, oldestDue ?? null);
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold">{account.accountNo}</h1>
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          {account.customer.name} · {account.serviceAddress}
+        </p>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-4">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm text-slate-500 dark:text-slate-400">Balance</CardTitle>
+          </CardHeader>
+          <CardContent className="text-xl font-semibold">
+            {formatMoney(account.balanceCents)}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm text-slate-500 dark:text-slate-400">Status</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Badge>{account.status}</Badge>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm text-slate-500 dark:text-slate-400">Tariff</CardTitle>
+          </CardHeader>
+          <CardContent>{account.tariffPlan?.code ?? "—"}</CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm text-slate-500 dark:text-slate-400">Aging</CardTitle>
+          </CardHeader>
+          <CardContent className="text-xs space-y-1">
+            <div>0–30: {formatMoney(aging.current)}</div>
+            <div>31–60: {formatMoney(aging.d30)}</div>
+            <div>61–90: {formatMoney(aging.d60)}</div>
+            <div>90+: {formatMoney(aging.d90)}</div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Meters</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 text-sm">
+            {account.connections.flatMap((c) =>
+              c.meters.map((m) => (
+                <div key={m.id} className="flex justify-between border-b py-1">
+                  <span>
+                    {m.serialNo} <Badge variant="muted">{m.status}</Badge>
+                  </span>
+                  <span>Last {formatM3(m.lastReading.toString())}</span>
+                </div>
+              )),
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Add note</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form action={addNoteAction} className="space-y-2">
+              <input type="hidden" name="accountId" value={account.id} />
+              <Input name="body" required placeholder="Note / complaint" />
+              <Button type="submit" size="sm">
+                Save note
+              </Button>
+            </form>
+            <div className="mt-4 space-y-2 text-sm">
+              {account.notes.map((n) => (
+                <div key={n.id} className="rounded border p-2">
+                  <div className="text-xs text-slate-500 dark:text-slate-400">
+                    {n.createdBy?.name ?? "System"} · {n.createdAt.toISOString().slice(0, 10)}
+                  </div>
+                  {n.body}
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Adjustment</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form action={postAdjustmentAction} className="grid gap-3 md:grid-cols-4">
+            <input type="hidden" name="accountId" value={account.id} />
+            <div className="space-y-1">
+              <Label>Type</Label>
+              <select name="type" className="h-9 w-full rounded-md border px-2 text-sm">
+                <option value="CREDIT">Credit</option>
+                <option value="DEBIT">Debit</option>
+              </select>
+            </div>
+            <div className="space-y-1">
+              <Label>Amount</Label>
+              <Input name="amount" type="number" step="0.01" required />
+            </div>
+            <div className="space-y-1">
+              <Label>Reason code</Label>
+              <Input name="reasonCode" defaultValue="LEAK" />
+            </div>
+            <div className="space-y-1">
+              <Label>Reason</Label>
+              <Input name="reason" required />
+            </div>
+            <div>
+              <Button type="submit">Post</Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Recent bills</CardTitle>
+          </CardHeader>
+          <CardContent className="text-sm">
+            {account.bills.map((b) => (
+              <div key={b.id} className="flex justify-between border-b py-2">
+                <span>
+                  {b.invoiceNo ?? "DRAFT"} <Badge variant="muted">{b.status}</Badge>
+                </span>
+                <span>{formatMoney(b.totalCents)}</span>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Recent payments</CardTitle>
+          </CardHeader>
+          <CardContent className="text-sm">
+            {account.payments.map((p) => (
+              <div key={p.id} className="flex justify-between border-b py-2">
+                <span>
+                  {p.receiptNo} <Badge variant="muted">{p.status}</Badge>
+                </span>
+                <span>{formatMoney(p.amountCents)}</span>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}

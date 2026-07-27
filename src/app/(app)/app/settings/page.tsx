@@ -1,0 +1,86 @@
+import { prisma } from "@/lib/db";
+import { createZoneAction, updateSettingsAction } from "@/server/actions";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+
+export default async function SettingsPage() {
+  const [settings, zones] = await Promise.all([
+    prisma.orgSettings.findFirst(),
+    prisma.zone.findMany({ orderBy: { code: "asc" } }),
+  ]);
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold">Settings</h1>
+        <p className="text-sm text-slate-500 dark:text-slate-400">Organization config and zones</p>
+      </div>
+
+      {settings ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Organization</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form action={updateSettingsAction} className="grid gap-3 md:grid-cols-2">
+              <div className="space-y-1">
+                <Label>Org name</Label>
+                <Input name="orgName" defaultValue={settings.orgName} />
+              </div>
+              <div className="space-y-1">
+                <Label>Currency</Label>
+                <Input name="currency" defaultValue={settings.currency} />
+              </div>
+              <div className="space-y-1">
+                <Label>Tax rate %</Label>
+                <Input
+                  name="taxRate"
+                  type="number"
+                  step="0.01"
+                  defaultValue={(settings.taxRateBps / 100).toFixed(2)}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>Due days</Label>
+                <Input name="dueDays" type="number" defaultValue={settings.dueDays} />
+              </div>
+              <div>
+                <Button type="submit">Save</Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Zones</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <form action={createZoneAction} className="grid gap-3 md:grid-cols-3">
+            <div className="space-y-1">
+              <Label>Code</Label>
+              <Input name="code" required />
+            </div>
+            <div className="space-y-1">
+              <Label>Name</Label>
+              <Input name="name" required />
+            </div>
+            <div className="flex items-end">
+              <Button type="submit">Add zone</Button>
+            </div>
+          </form>
+          <ul className="text-sm">
+            {zones.map((z) => (
+              <li key={z.id} className="border-b py-2">
+                <span className="font-medium">{z.code}</span> — {z.name}
+              </li>
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

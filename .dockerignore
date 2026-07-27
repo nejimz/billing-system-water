@@ -1,0 +1,15 @@
+node_modules
+.next
+.git
+.gitignore
+*.md
+.env
+.env.*
+!.env.example
+storage
+coverage
+.DS_Store
+npm-debug.log*
+Dockerfile*
+docker-compose*.yml
+.dockerignore

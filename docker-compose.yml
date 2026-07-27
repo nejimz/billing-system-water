@@ -1,0 +1,74 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: wbs
+      POSTGRES_PASSWORD: wbs
+      POSTGRES_DB: water_billing
+    ports:
+      - "5433:5432"
+    volumes:
+      - wbs_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wbs -d water_billing"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      DATABASE_URL: postgresql://wbs:wbs@postgres:5432/water_billing?schema=public
+      REDIS_URL: redis://redis:6379
+      AUTH_SECRET: docker-dev-secret-change-me-water-billing
+      NEXTAUTH_URL: http://localhost:3001
+      AUTH_TRUST_HOST: "true"
+      RUN_SEED: "true"
+    volumes:
+      - wbs_storage:/app/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://wbs:wbs@postgres:5432/water_billing?schema=public
+      REDIS_URL: redis://redis:6379
+      RUN_SEED: "false"
+    command: ["npx", "tsx", "scripts/worker.ts"]
+    volumes:
+      - wbs_storage:/app/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      app:
+        condition: service_started
+
+volumes:
+  wbs_pg_data:
+  wbs_storage:
