@@ -16,6 +16,7 @@
     "docker:logs": "docker compose logs -f app worker",
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
+    "db:seed:sample": "tsx prisma/seed-sample.ts",
     "db:reset": "prisma migrate reset --force",
     "worker": "tsx scripts/worker.ts",
     "postinstall": "prisma generate"
@@ -46,6 +47,7 @@
     "prisma": "^6.19.3",
     "react": "19.2.4",
     "react-dom": "19.2.4",
+    "recharts": "^3.10.1",
     "tailwind-merge": "^3.6.0",
     "zod": "^4.4.3"
   },

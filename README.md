@@ -16,7 +16,13 @@ App: [http://localhost:3001](http://localhost:3001)
 
 Stop: `docker compose down`
 
-### Seed logins
+### Sample dataset (1000 customers + 1 year)
+
+```bash
+npm run db:seed:sample
+```
+
+Creates ~1000 customers/accounts/meters and 12 months of readings, bills, and payments (charts will have real data). Re-runnable (clears previous `sample-*` / `A-S*` data first).
 
 Password for all: `password123`
 

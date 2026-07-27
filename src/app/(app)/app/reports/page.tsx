@@ -1,17 +1,42 @@
+import { Suspense } from "react";
 import { prisma } from "@/lib/db";
 import { formatMoney, formatM3 } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { getReportAnalytics, parseReportPeriod } from "@/server/domain/reports";
+import { ReportsFilters } from "@/components/reports/reports-filters";
+import { KpiCards } from "@/components/reports/kpi-cards";
+import { BilledCollectedChart } from "@/components/reports/billed-collected-chart";
+import { AgingChart } from "@/components/reports/aging-chart";
+import { ConsumptionZoneChart } from "@/components/reports/consumption-zone-chart";
+import { PaymentMethodsChart } from "@/components/reports/payment-methods-chart";
 
-export default async function ReportsPage() {
-  const [bills, payments, missing, accounts] = await Promise.all([
+export default async function ReportsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ period?: string; zone?: string }>;
+}) {
+  const params = await searchParams;
+  const period = parseReportPeriod(params.period);
+  const zoneId = params.zone || "";
+
+  const [analytics, zones, bills, payments, missing, accounts] = await Promise.all([
+    getReportAnalytics({ period, zoneId: zoneId || null }),
+    prisma.zone.findMany({ where: { active: true }, orderBy: { code: "asc" } }),
     prisma.bill.findMany({
-      where: { status: { not: "CANCELLED" }, issuedAt: { not: null } },
+      where: {
+        status: { not: "CANCELLED" },
+        issuedAt: { not: null },
+        ...(zoneId ? { account: { zoneId } } : {}),
+      },
       include: { account: true },
       orderBy: { issuedAt: "desc" },
       take: 50,
     }),
     prisma.payment.findMany({
-      where: { status: "POSTED" },
+      where: {
+        status: "POSTED",
+        ...(zoneId ? { account: { zoneId } } : {}),
+      },
       include: { cashier: true, account: true },
       orderBy: { paidAt: "desc" },
       take: 50,
@@ -19,6 +44,7 @@ export default async function ReportsPage() {
     prisma.account.findMany({
       where: {
         status: "ACTIVE",
+        ...(zoneId ? { zoneId } : {}),
         connections: {
           some: {
             meters: {
@@ -34,15 +60,12 @@ export default async function ReportsPage() {
       take: 50,
     }),
     prisma.account.findMany({
-      where: { balanceCents: { gt: 0 } },
+      where: { balanceCents: { gt: 0 }, ...(zoneId ? { zoneId } : {}) },
       include: { customer: true },
       orderBy: { balanceCents: "desc" },
       take: 50,
     }),
   ]);
-
-  const billedTotal = bills.reduce((s, b) => s + b.totalCents, 0);
-  const collectedTotal = payments.reduce((s, p) => s + p.amountCents, 0);
 
   const csvBilling = [
     "invoiceNo,accountNo,status,totalCents,paidCents",
@@ -56,28 +79,28 @@ export default async function ReportsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Reports</h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400">Billing, collections, aging, missing readings</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          Analytics, billing register, collections, aging, missing readings
+        </p>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm text-slate-500 dark:text-slate-400">Issued (listed)</CardTitle>
-          </CardHeader>
-          <CardContent className="text-xl font-semibold">{formatMoney(billedTotal)}</CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm text-slate-500 dark:text-slate-400">Collected (listed)</CardTitle>
-          </CardHeader>
-          <CardContent className="text-xl font-semibold">{formatMoney(collectedTotal)}</CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm text-slate-500 dark:text-slate-400">AR accounts</CardTitle>
-          </CardHeader>
-          <CardContent className="text-xl font-semibold">{accounts.length}</CardContent>
-        </Card>
+      <Suspense fallback={<div className="h-20 rounded-xl border bg-white dark:bg-slate-900" />}>
+        <ReportsFilters period={period} zoneId={zoneId} zones={zones} />
+      </Suspense>
+
+      <KpiCards
+        billedCents={analytics.kpis.billedCents}
+        collectedCents={analytics.kpis.collectedCents}
+        collectionRatePct={analytics.kpis.collectionRatePct}
+        openArCents={analytics.kpis.openArCents}
+        exceptionReadings={analytics.kpis.exceptionReadings}
+      />
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        <BilledCollectedChart data={analytics.billedVsCollected} />
+        <AgingChart data={analytics.aging} />
+        <ConsumptionZoneChart data={analytics.consumptionByZone} />
+        <PaymentMethodsChart data={analytics.paymentMethods} />
       </div>
 
       <Card>
@@ -86,7 +109,7 @@ export default async function ReportsPage() {
         </CardHeader>
         <CardContent>
           <a
-            className="mb-3 inline-block text-sm text-teal-700 underline"
+            className="mb-3 inline-block text-sm text-teal-700 underline dark:text-teal-400"
             href={`data:text/csv;charset=utf-8,${encodeURIComponent(csvBilling)}`}
             download="billing-register.csv"
           >
@@ -103,7 +126,7 @@ export default async function ReportsPage() {
             </thead>
             <tbody>
               {bills.map((b) => (
-                <tr key={b.id} className="border-b border-slate-100">
+                <tr key={b.id} className="border-b border-slate-100 dark:border-slate-800">
                   <td className="py-2">{b.invoiceNo}</td>
                   <td>{b.account.accountNo}</td>
                   <td>{b.status}</td>
@@ -131,7 +154,7 @@ export default async function ReportsPage() {
             </thead>
             <tbody>
               {payments.map((p) => (
-                <tr key={p.id} className="border-b border-slate-100">
+                <tr key={p.id} className="border-b border-slate-100 dark:border-slate-800">
                   <td className="py-2">{p.receiptNo}</td>
                   <td>{p.account.accountNo}</td>
                   <td>{p.cashier?.name ?? "—"}</td>
@@ -150,7 +173,7 @@ export default async function ReportsPage() {
           </CardHeader>
           <CardContent className="text-sm">
             {accounts.map((a) => (
-              <div key={a.id} className="flex justify-between border-b py-2">
+              <div key={a.id} className="flex justify-between border-b py-2 dark:border-slate-800">
                 <span>
                   {a.accountNo} — {a.customer.name}
                 </span>
@@ -168,7 +191,7 @@ export default async function ReportsPage() {
               <div className="text-slate-500 dark:text-slate-400">None in sample filter</div>
             ) : (
               missing.map((a) => (
-                <div key={a.id} className="border-b py-2">
+                <div key={a.id} className="border-b py-2 dark:border-slate-800">
                   {a.accountNo} — {a.customer.name}
                 </div>
               ))
