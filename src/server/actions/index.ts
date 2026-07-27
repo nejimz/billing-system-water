@@ -6,6 +6,11 @@ import { requirePermission } from "@/server/auth/session";
 import { createReading, approveReading } from "@/server/domain/readings";
 import { generateDraftBills, issueBills, cancelBill } from "@/server/domain/billing";
 import { postPayment, voidPayment } from "@/server/domain/payments";
+import {
+  runCollections,
+  recordDisconnect,
+  recordReconnect,
+} from "@/server/domain/collections";
 import { writeAudit } from "@/server/auth/audit";
 import { enqueueInvoicePdf, enqueueReceiptPdf } from "@/server/jobs/queues";
 import { generateInvoicePdf, generateReceiptPdf } from "@/server/jobs/pdf";
@@ -294,6 +299,14 @@ export async function updateSettingsAction(formData: FormData) {
       currency: /^[A-Z]{3}$/.test(currency) ? currency : "PHP",
       taxRateBps: Math.round(Number(formData.get("taxRate")) * 100),
       dueDays: Number(formData.get("dueDays")),
+      penaltyEnabled: formData.get("penaltyEnabled") === "1",
+      penaltyRateBps: Math.round(Number(formData.get("penaltyRate") || 0) * 100),
+      penaltyFixedCents: Math.round(Number(formData.get("penaltyFixed") || 0) * 100),
+      penaltyGraceDays: Number(formData.get("penaltyGraceDays") || 0),
+      disconnectDaysPastDue: Number(formData.get("disconnectDaysPastDue") || 60),
+      disconnectMinBalanceCents: Math.round(
+        Number(formData.get("disconnectMinBalance") || 0) * 100,
+      ),
     },
   });
   revalidatePath("/app");
@@ -303,6 +316,7 @@ export async function updateSettingsAction(formData: FormData) {
   revalidatePath("/app/payments");
   revalidatePath("/app/reports");
   revalidatePath("/app/tariffs");
+  revalidatePath("/app/collections");
 }
 
 export async function createTariffAction(formData: FormData) {
@@ -381,4 +395,40 @@ export async function replaceMeterAction(formData: FormData) {
     metadata: { newSerial },
   });
   revalidatePath("/app/meters");
+}
+
+export async function runCollectionsAction() {
+  const session = await requirePermission("collections.run");
+  await runCollections(session.user.id);
+  revalidatePath("/app/collections");
+  revalidatePath("/app");
+  revalidatePath("/app/accounts");
+  revalidatePath("/app/billing");
+  revalidatePath("/app/reports");
+}
+
+export async function recordDisconnectAction(formData: FormData) {
+  const session = await requirePermission("disconnect.record");
+  await recordDisconnect({
+    accountId: String(formData.get("accountId")),
+    userId: session.user.id,
+    reason: String(formData.get("reason") || "") || undefined,
+    feeCents: Math.round(Number(formData.get("fee") || 0) * 100),
+  });
+  revalidatePath("/app/collections");
+  revalidatePath("/app/accounts");
+  revalidatePath(`/app/accounts/${String(formData.get("accountId"))}`);
+}
+
+export async function recordReconnectAction(formData: FormData) {
+  const session = await requirePermission("disconnect.record");
+  await recordReconnect({
+    accountId: String(formData.get("accountId")),
+    userId: session.user.id,
+    reason: String(formData.get("reason") || "") || undefined,
+    feeCents: Math.round(Number(formData.get("fee") || 0) * 100),
+  });
+  revalidatePath("/app/collections");
+  revalidatePath("/app/accounts");
+  revalidatePath(`/app/accounts/${String(formData.get("accountId"))}`);
 }

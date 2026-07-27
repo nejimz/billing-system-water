@@ -67,6 +67,71 @@ export default async function SettingsPage() {
                 <Label>Due days</Label>
                 <Input name="dueDays" type="number" defaultValue={settings.dueDays} />
               </div>
+              <div className="space-y-1 md:col-span-2">
+                <Label className="text-base">Late payment penalty</Label>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  One-time fee after due date + grace: % of unpaid + optional fixed amount
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  name="penaltyEnabled"
+                  value="1"
+                  defaultChecked={settings.penaltyEnabled}
+                  className="h-4 w-4"
+                />
+                <Label>Enable late penalties</Label>
+              </div>
+              <div className="space-y-1">
+                <Label>Penalty rate %</Label>
+                <Input
+                  name="penaltyRate"
+                  type="number"
+                  step="0.01"
+                  defaultValue={(settings.penaltyRateBps / 100).toFixed(2)}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>Penalty fixed amount</Label>
+                <Input
+                  name="penaltyFixed"
+                  type="number"
+                  step="0.01"
+                  defaultValue={(settings.penaltyFixedCents / 100).toFixed(2)}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>Penalty grace days</Label>
+                <Input
+                  name="penaltyGraceDays"
+                  type="number"
+                  defaultValue={settings.penaltyGraceDays}
+                />
+              </div>
+              <div className="space-y-1 md:col-span-2">
+                <Label className="text-base">Disconnection</Label>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Accounts past these thresholds appear on the Collections disconnect list
+                </p>
+              </div>
+              <div className="space-y-1">
+                <Label>Days past due for disconnect</Label>
+                <Input
+                  name="disconnectDaysPastDue"
+                  type="number"
+                  defaultValue={settings.disconnectDaysPastDue}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>Min balance for disconnect</Label>
+                <Input
+                  name="disconnectMinBalance"
+                  type="number"
+                  step="0.01"
+                  defaultValue={(settings.disconnectMinBalanceCents / 100).toFixed(2)}
+                />
+              </div>
               <div>
                 <Button type="submit">Save</Button>
               </div>

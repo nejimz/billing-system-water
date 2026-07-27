@@ -12,7 +12,8 @@ export type NavIcon =
   | "barChart3"
   | "scrollText"
   | "userCog"
-  | "settings";
+  | "settings"
+  | "circleAlert";
 
 export type NavItemConfig = {
   href: string;
@@ -65,6 +66,12 @@ export const NAV_GROUPS: NavGroupConfig[] = [
         label: "Payments",
         icon: "banknote",
         anyOf: ["payments.post", "payments.void"],
+      },
+      {
+        href: "/app/collections",
+        label: "Collections",
+        icon: "circleAlert",
+        anyOf: ["collections.run", "disconnect.candidates", "disconnect.record"],
       },
     ],
   },

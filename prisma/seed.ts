@@ -30,6 +30,12 @@ async function main() {
       currency: "PHP",
       taxRateBps: 1800,
       dueDays: 15,
+      penaltyEnabled: true,
+      penaltyRateBps: 200,
+      penaltyFixedCents: 0,
+      penaltyGraceDays: 0,
+      disconnectDaysPastDue: 60,
+      disconnectMinBalanceCents: 0,
     },
   });
 

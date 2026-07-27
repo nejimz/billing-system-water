@@ -32,7 +32,10 @@ export type Permission =
   | "reports.aging"
   | "reports.consumption"
   | "reports.export"
-  | "settings.manage";
+  | "settings.manage"
+  | "collections.run"
+  | "disconnect.candidates"
+  | "disconnect.record";
 
 const ALL: Permission[] = [
   "users.manage",
@@ -67,6 +70,9 @@ const ALL: Permission[] = [
   "reports.consumption",
   "reports.export",
   "settings.manage",
+  "collections.run",
+  "disconnect.candidates",
+  "disconnect.record",
 ];
 
 const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
@@ -97,6 +103,9 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "reports.aging",
     "reports.consumption",
     "reports.export",
+    "collections.run",
+    "disconnect.candidates",
+    "disconnect.record",
   ],
   READER: [
     "accounts.read",
@@ -132,6 +141,7 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "reports.aging",
     "reports.consumption",
     "reports.export",
+    "disconnect.candidates",
   ],
   CSR: [
     "zones.read",
@@ -147,6 +157,7 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "reports.aging",
     "reports.consumption",
     "reports.export",
+    "disconnect.candidates",
   ],
 };
 

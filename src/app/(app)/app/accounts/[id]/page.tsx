@@ -148,7 +148,19 @@ export default async function AccountDetailPage({
             </div>
             <div className="space-y-1">
               <Label>Reason code</Label>
-              <Input name="reasonCode" defaultValue="LEAK" />
+              <select
+                name="reasonCode"
+                defaultValue="LEAK"
+                className="h-9 w-full rounded-md border px-2 text-sm"
+              >
+                <option value="LEAK">LEAK — Leak relief</option>
+                <option value="PENALTY">PENALTY — Late penalty (manual)</option>
+                <option value="PENALTY_WAIVE">PENALTY_WAIVE — Waive penalty</option>
+                <option value="DISCONNECT_FEE">DISCONNECT_FEE</option>
+                <option value="RECONNECT_FEE">RECONNECT_FEE</option>
+                <option value="WRITE_OFF">WRITE_OFF</option>
+                <option value="OTHER">OTHER</option>
+              </select>
             </div>
             <div className="space-y-1">
               <Label>Reason</Label>

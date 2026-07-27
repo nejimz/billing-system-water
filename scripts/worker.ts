@@ -1,8 +1,9 @@
 import { Worker } from "bullmq";
-import { getRedis } from "../src/server/jobs/queues";
+import { ensureDailyCollectionsJob, getRedis } from "../src/server/jobs/queues";
 import { generateInvoicePdf, generateReceiptPdf } from "../src/server/jobs/pdf";
+import { runCollections } from "../src/server/domain/collections";
 
-const worker = new Worker(
+const pdfWorker = new Worker(
   "pdf-docs",
   async (job) => {
     if (job.name === "invoice") {
@@ -14,12 +15,36 @@ const worker = new Worker(
   { connection: getRedis() },
 );
 
-worker.on("completed", (job) => {
-  console.log(`Job ${job.id} (${job.name}) completed`);
+pdfWorker.on("completed", (job) => {
+  console.log(`PDF job ${job.id} (${job.name}) completed`);
 });
 
-worker.on("failed", (job, err) => {
-  console.error(`Job ${job?.id} failed`, err);
+pdfWorker.on("failed", (job, err) => {
+  console.error(`PDF job ${job?.id} failed`, err);
 });
 
-console.log("PDF worker listening on queue pdf-docs");
+const collectionsWorker = new Worker(
+  "collections",
+  async (job) => {
+    if (job.name === "run") {
+      const result = await runCollections("system");
+      console.log("Collections run complete", result);
+      return result;
+    }
+  },
+  { connection: getRedis() },
+);
+
+collectionsWorker.on("completed", (job) => {
+  console.log(`Collections job ${job.id} completed`);
+});
+
+collectionsWorker.on("failed", (job, err) => {
+  console.error(`Collections job ${job?.id} failed`, err);
+});
+
+ensureDailyCollectionsJob()
+  .then(() => console.log("Daily collections job scheduled (02:00)"))
+  .catch((err) => console.error("Failed to schedule collections job", err));
+
+console.log("Workers listening on queues: pdf-docs, collections");

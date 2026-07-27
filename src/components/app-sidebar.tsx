@@ -16,6 +16,7 @@ import {
   ScrollText,
   UserCog,
   Settings,
+  CircleAlert,
   PanelLeft,
   PanelLeftClose,
   type LucideIcon,
@@ -39,6 +40,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   scrollText: ScrollText,
   userCog: UserCog,
   settings: Settings,
+  circleAlert: CircleAlert,
 };
 
 function isActive(pathname: string, href: string) {

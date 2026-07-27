@@ -16,6 +16,10 @@ export function getPdfQueue() {
   return new Queue("pdf-docs", { connection: getRedis() });
 }
 
+export function getCollectionsQueue() {
+  return new Queue("collections", { connection: getRedis() });
+}
+
 export async function enqueueInvoicePdf(billId: string) {
   try {
     const queue = getPdfQueue();
@@ -32,4 +36,19 @@ export async function enqueueReceiptPdf(paymentId: string) {
   } catch {
     // ignore if redis down
   }
+}
+
+/** Ensure a daily collections job is scheduled (idempotent job id). */
+export async function ensureDailyCollectionsJob() {
+  const queue = getCollectionsQueue();
+  await queue.add(
+    "run",
+    {},
+    {
+      jobId: "collections-daily",
+      repeat: { pattern: "0 2 * * *" }, // 02:00 daily
+      removeOnComplete: 50,
+      removeOnFail: 50,
+    },
+  );
 }

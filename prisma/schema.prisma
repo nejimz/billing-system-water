@@ -64,6 +64,11 @@ enum AdjustmentType {
   DEBIT
 }
 
+enum DisconnectEventType {
+  DISCONNECT
+  RECONNECT
+}
+
 enum CustomerClass {
   RESIDENTIAL
   COMMERCIAL
@@ -84,21 +89,28 @@ model User {
   payments     Payment[]      @relation("PaymentCashier")
   audits       AuditLog[]
   notes        AccountNote[]
+  disconnectEvents DisconnectEvent[]
 }
 
 model OrgSettings {
-  id              String   @id @default(cuid())
-  orgName         String   @default("Water Utility")
-  currency        String   @default("PHP")
-  taxRateBps      Int      @default(1800) // 18.00% in basis points
-  dueDays         Int      @default(15)
-  roundingMode    String   @default("HALF_UP")
-  spikeMultiplier Float    @default(3)
-  invoicePrefix   String   @default("INV")
-  receiptPrefix   String   @default("RCP")
-  nextInvoiceSeq  Int      @default(1)
-  nextReceiptSeq  Int      @default(1)
-  updatedAt       DateTime @updatedAt
+  id                         String   @id @default(cuid())
+  orgName                    String   @default("Water Utility")
+  currency                   String   @default("PHP")
+  taxRateBps                 Int      @default(1800) // 18.00% in basis points
+  dueDays                    Int      @default(15)
+  roundingMode               String   @default("HALF_UP")
+  spikeMultiplier            Float    @default(3)
+  invoicePrefix              String   @default("INV")
+  receiptPrefix              String   @default("RCP")
+  nextInvoiceSeq             Int      @default(1)
+  nextReceiptSeq             Int      @default(1)
+  penaltyEnabled             Boolean  @default(true)
+  penaltyRateBps             Int      @default(200) // 2.00%
+  penaltyFixedCents          Int      @default(0)
+  penaltyGraceDays           Int      @default(0)
+  disconnectDaysPastDue      Int      @default(60)
+  disconnectMinBalanceCents  Int      @default(0)
+  updatedAt                  DateTime @updatedAt
 }
 
 model Zone {
@@ -152,6 +164,7 @@ model Account {
   payments      Payment[]
   adjustments   Adjustment[]
   notes         AccountNote[]
+  disconnectEvents DisconnectEvent[]
 }
 
 model Connection {
@@ -255,6 +268,8 @@ model Bill {
   issuedAt        DateTime?
   cancelledAt     DateTime?
   cancelReason    String?
+  penaltyCents    Int        @default(0)
+  penaltyAppliedAt DateTime?
   pdfPath         String?
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
@@ -321,6 +336,18 @@ model AccountNote {
   createdById String?
   createdBy User?    @relation(fields: [createdById], references: [id])
   createdAt DateTime @default(now())
+}
+
+model DisconnectEvent {
+  id          String              @id @default(cuid())
+  accountId   String
+  account     Account             @relation(fields: [accountId], references: [id])
+  type        DisconnectEventType
+  reason      String?
+  feeCents    Int                 @default(0)
+  createdById String?
+  createdBy   User?               @relation(fields: [createdById], references: [id])
+  createdAt   DateTime            @default(now())
 }
 
 model AuditLog {

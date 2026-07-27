@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import type { PaymentMethod } from "@prisma/client";
 import { writeAudit } from "@/server/auth/audit";
 import { isSameDay } from "date-fns";
+import { openBillStatusAfterVoid } from "@/server/domain/collections";
 
 async function nextReceiptNo() {
   const settings = await prisma.orgSettings.findFirst();
@@ -118,7 +119,7 @@ export async function voidPayment(params: {
       const paid = Math.max(0, bill.amountPaidCents - a.amountCents);
       let status = bill.status;
       if (bill.status !== "CANCELLED") {
-        status = paid <= 0 ? "ISSUED" : paid >= bill.totalCents ? "PAID" : "PARTIALLY_PAID";
+        status = openBillStatusAfterVoid(paid, bill.totalCents, bill.dueDate);
       }
       await tx.bill.update({
         where: { id: a.billId },
