@@ -93,6 +93,7 @@ export async function generateReceiptPdf(paymentId: string) {
     doc.text(`Customer: ${payment.account.customer.name}`);
     doc.text(`Amount: ${formatMoney(payment.amountCents, settings?.currency)}`);
     doc.text(`Method: ${payment.method}`);
+    if (payment.referenceNo) doc.text(`Reference: ${payment.referenceNo}`);
     doc.text(`Date: ${payment.paidAt.toISOString()}`);
     doc.end();
     stream.on("finish", () => resolve());

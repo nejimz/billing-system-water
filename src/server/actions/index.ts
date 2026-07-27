@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/server/auth/session";
 import { createReading, approveReading } from "@/server/domain/readings";
@@ -197,6 +198,7 @@ export async function postPaymentAction(formData: FormData) {
     amountCents: Math.round(Number(formData.get("amount")) * 100),
     method: String(formData.get("method") || "CASH") as PaymentMethod,
     cashierId: session.user.id,
+    referenceNo: String(formData.get("referenceNo") || "").trim() || null,
   });
   try {
     await generateReceiptPdf(payment.id);
@@ -206,6 +208,7 @@ export async function postPaymentAction(formData: FormData) {
   }
   revalidatePath("/app/payments");
   revalidatePath("/app/accounts");
+  redirect(`/app/payments?receipt=${payment.id}`);
 }
 
 export async function voidPaymentAction(formData: FormData) {

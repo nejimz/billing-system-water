@@ -295,6 +295,7 @@ model Payment {
   account        Account       @relation(fields: [accountId], references: [id])
   amountCents    Int
   method         PaymentMethod
+  referenceNo    String?
   status         PaymentStatus @default(POSTED)
   receiptNo      String?       @unique
   paidAt         DateTime      @default(now())

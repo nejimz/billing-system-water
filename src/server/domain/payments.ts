@@ -20,6 +20,7 @@ export async function postPayment(params: {
   amountCents: number;
   method: PaymentMethod;
   cashierId: string;
+  referenceNo?: string | null;
 }) {
   if (params.amountCents <= 0) throw new Error("Amount must be positive");
 
@@ -48,6 +49,7 @@ export async function postPayment(params: {
   }
 
   const receiptNo = await nextReceiptNo();
+  const referenceNo = params.referenceNo?.trim() || null;
 
   const payment = await prisma.$transaction(async (tx) => {
     const p = await tx.payment.create({
@@ -55,6 +57,7 @@ export async function postPayment(params: {
         accountId: params.accountId,
         amountCents: params.amountCents,
         method: params.method,
+        referenceNo,
         receiptNo,
         cashierId: params.cashierId,
         allocations: {
@@ -87,7 +90,7 @@ export async function postPayment(params: {
     action: "payment.post",
     entityType: "Payment",
     entityId: payment.id,
-    metadata: { receiptNo, amountCents: params.amountCents },
+    metadata: { receiptNo, amountCents: params.amountCents, referenceNo },
   });
 
   return payment;
