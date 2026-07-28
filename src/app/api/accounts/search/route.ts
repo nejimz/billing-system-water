@@ -11,7 +11,11 @@ export async function GET(req: Request) {
   }
 
   const role = session.user.role as Role;
-  if (!hasPermission(role, "payments.post") && !hasPermission(role, "accounts.read")) {
+  if (
+    !hasPermission(role, "payments.post") &&
+    !hasPermission(role, "accounts.read") &&
+    !hasPermission(role, "meters.manage")
+  ) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

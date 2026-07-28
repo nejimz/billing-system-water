@@ -1,155 +1,222 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
-import { formatMoney } from "@/lib/utils";
+import { formatMoney, cn } from "@/lib/utils";
 import { getOrgCurrency } from "@/lib/org";
-import { createAccountAction } from "@/server/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { CreateAccountDialog } from "@/components/accounts/create-account-dialog";
+
+const PAGE_SIZE = 20;
+
+function classLabel(value: string) {
+  switch (value) {
+    case "RESIDENTIAL":
+      return "Residential";
+    case "COMMERCIAL":
+      return "Commercial";
+    case "INDUSTRIAL":
+      return "Industrial";
+    case "GOVERNMENT":
+      return "Government";
+    default:
+      return value;
+  }
+}
 
 export default async function AccountsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string; page?: string; created?: string; error?: string }>;
 }) {
-  const { q } = await searchParams;
-  const [currency, customers, zones, tariffs, accounts] = await Promise.all([
-    getOrgCurrency(),
-    prisma.customer.findMany({ orderBy: { name: "asc" } }),
-    prisma.zone.findMany({ where: { active: true }, orderBy: { code: "asc" } }),
-    prisma.tariffPlan.findMany({ where: { active: true } }),
-    prisma.account.findMany({
-      where: q
-        ? {
-            OR: [
-              { accountNo: { contains: q, mode: "insensitive" } },
-              { serviceAddress: { contains: q, mode: "insensitive" } },
-              { customer: { name: { contains: q, mode: "insensitive" } } },
-              { customer: { phone: { contains: q, mode: "insensitive" } } },
-              {
-                connections: {
-                  some: { meters: { some: { serialNo: { contains: q, mode: "insensitive" } } } },
-                },
+  const params = await searchParams;
+  const q = (params.q || "").trim();
+  const requestedPage = Math.max(1, Number(params.page) || 1);
+
+  const where = q
+    ? {
+        OR: [
+          { accountNo: { contains: q, mode: "insensitive" as const } },
+          { serviceAddress: { contains: q, mode: "insensitive" as const } },
+          { customer: { name: { contains: q, mode: "insensitive" as const } } },
+          { customer: { phone: { contains: q, mode: "insensitive" as const } } },
+          {
+            connections: {
+              some: {
+                meters: { some: { serialNo: { contains: q, mode: "insensitive" as const } } },
               },
-            ],
-          }
-        : undefined,
-      include: { customer: true, zone: true },
-      orderBy: { accountNo: "asc" },
-      take: 100,
-    }),
+            },
+          },
+        ],
+      }
+    : {};
+
+  const [currency, zones, tariffs, total] = await Promise.all([
+    getOrgCurrency(),
+    prisma.zone.findMany({ where: { active: true }, orderBy: { code: "asc" } }),
+    prisma.tariffPlan.findMany({ where: { active: true }, orderBy: { code: "asc" } }),
+    prisma.account.count({ where }),
   ]);
+
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const currentPage = Math.min(requestedPage, totalPages);
+  const skip = (currentPage - 1) * PAGE_SIZE;
+
+  const accounts = await prisma.account.findMany({
+    where,
+    include: { customer: true, zone: true },
+    orderBy: { accountNo: "asc" },
+    skip,
+    take: PAGE_SIZE,
+  });
+
+  function hrefFor(nextPage: number) {
+    const sp = new URLSearchParams();
+    if (q) sp.set("q", q);
+    if (nextPage > 1) sp.set("page", String(nextPage));
+    const qs = sp.toString();
+    return qs ? `/app/accounts?${qs}` : "/app/accounts";
+  }
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Accounts</h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400">Billing accounts and balances</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">Accounts</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400">Billing accounts and balances</p>
+        </div>
+        <CreateAccountDialog
+          zones={zones.map((z) => ({ id: z.id, code: z.code, name: z.name }))}
+          tariffs={tariffs.map((t) => ({ id: t.id, code: t.code }))}
+        />
       </div>
 
-      <form className="flex gap-2">
-        <Input name="q" placeholder="Search account, meter, name, phone…" defaultValue={q} />
-        <Button type="submit" variant="secondary">
-          Search
-        </Button>
-      </form>
+      {params.created === "1" ? (
+        <div className="rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-800 dark:border-teal-900 dark:bg-teal-950/40 dark:text-teal-200">
+          Account added
+        </div>
+      ) : null}
+      {params.error ? (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+          {params.error}
+        </div>
+      ) : null}
 
       <Card>
-        <CardHeader>
-          <CardTitle>New account</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form action={createAccountAction} className="grid gap-3 md:grid-cols-2">
-            <div className="space-y-1">
-              <Label>Account no</Label>
-              <Input name="accountNo" required />
-            </div>
-            <div className="space-y-1">
-              <Label>Customer</Label>
-              <select name="customerId" required className="h-9 w-full rounded-md border px-2 text-sm">
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-1">
-              <Label>Zone</Label>
-              <select name="zoneId" required className="h-9 w-full rounded-md border px-2 text-sm">
-                {zones.map((z) => (
-                  <option key={z.id} value={z.id}>
-                    {z.code} — {z.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-1">
-              <Label>Tariff plan</Label>
-              <select name="tariffPlanId" className="h-9 w-full rounded-md border px-2 text-sm">
-                <option value="">—</option>
-                {tariffs.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.code}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-1">
-              <Label>Class</Label>
-              <select name="customerClass" className="h-9 w-full rounded-md border px-2 text-sm">
-                <option value="RESIDENTIAL">Residential</option>
-                <option value="COMMERCIAL">Commercial</option>
-                <option value="INDUSTRIAL">Industrial</option>
-                <option value="GOVERNMENT">Government</option>
-              </select>
-            </div>
-            <div className="space-y-1 md:col-span-2">
-              <Label>Service address</Label>
-              <Input name="serviceAddress" required />
-            </div>
-            <div>
-              <Button type="submit">Create</Button>
-            </div>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle>
+            Accounts
+            <span className="ml-2 text-sm font-normal text-slate-500">({total})</span>
+          </CardTitle>
+          <form className="flex w-full gap-2 sm:w-auto" method="get">
+            <Input
+              name="q"
+              defaultValue={q}
+              placeholder="Search account, meter, name, phone…"
+              className="sm:w-72"
+            />
+            <Button type="submit" variant="outline">
+              Search
+            </Button>
           </form>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Accounts</CardTitle>
         </CardHeader>
-        <CardContent>
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b text-left text-slate-500 dark:text-slate-400">
-                <th className="py-2">Account</th>
-                <th>Customer</th>
-                <th>Zone</th>
-                <th>Status</th>
-                <th>Balance</th>
-              </tr>
-            </thead>
-            <tbody>
-              {accounts.map((a) => (
-                <tr key={a.id} className="border-b border-slate-100">
-                  <td className="py-2">
-                    <Link className="font-medium text-teal-800 hover:underline" href={`/app/accounts/${a.id}`}>
-                      {a.accountNo}
-                    </Link>
-                  </td>
-                  <td>{a.customer.name}</td>
-                  <td>{a.zone.code}</td>
-                  <td>
-                    <Badge variant={a.status === "ACTIVE" ? "success" : "muted"}>{a.status}</Badge>
-                  </td>
-                  <td>{formatMoney(a.balanceCents, currency)}</td>
+        <CardContent className="space-y-4">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b text-left text-slate-500 dark:text-slate-400">
+                  <th className="py-2 pr-3">Account</th>
+                  <th className="pr-3">Customer</th>
+                  <th className="pr-3">Zone</th>
+                  <th className="pr-3">Class</th>
+                  <th className="pr-3">Status</th>
+                  <th className="text-right">Balance</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {accounts.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-6 text-slate-500">
+                      {q
+                        ? "No accounts match your search."
+                        : "No accounts yet — create the first one."}
+                    </td>
+                  </tr>
+                ) : (
+                  accounts.map((a) => (
+                    <tr
+                      key={a.id}
+                      className="border-b border-slate-100 dark:border-slate-800"
+                    >
+                      <td className="py-2.5 pr-3">
+                        <Link
+                          className="font-medium text-teal-800 hover:underline dark:text-teal-400"
+                          href={`/app/accounts/${a.id}`}
+                        >
+                          {a.accountNo}
+                        </Link>
+                      </td>
+                      <td className="pr-3 text-slate-700 dark:text-slate-200">
+                        {a.customer.name}
+                      </td>
+                      <td className="pr-3">{a.zone.code}</td>
+                      <td className="pr-3 text-slate-600 dark:text-slate-300">
+                        {classLabel(a.customerClass)}
+                      </td>
+                      <td className="pr-3">
+                        <Badge variant={a.status === "ACTIVE" ? "success" : "muted"}>
+                          {a.status}
+                        </Badge>
+                      </td>
+                      <td
+                        className={cn(
+                          "text-right tabular-nums",
+                          a.balanceCents > 0
+                            ? "font-medium text-amber-800 dark:text-amber-300"
+                            : "text-slate-700 dark:text-slate-200",
+                        )}
+                      >
+                        {formatMoney(a.balanceCents, currency)}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4 text-sm dark:border-slate-800">
+            <p className="text-slate-500 dark:text-slate-400">
+              Page {currentPage} of {totalPages}
+              {total > 0 ? (
+                <span>
+                  {" "}
+                  · showing {skip + 1}–{Math.min(skip + PAGE_SIZE, total)} of {total}
+                </span>
+              ) : null}
+            </p>
+            <div className="flex gap-2">
+              {currentPage > 1 ? (
+                <Button asChild variant="outline" size="sm">
+                  <Link href={hrefFor(currentPage - 1)}>Previous</Link>
+                </Button>
+              ) : (
+                <Button variant="outline" size="sm" disabled>
+                  Previous
+                </Button>
+              )}
+              {currentPage < totalPages ? (
+                <Button asChild variant="outline" size="sm">
+                  <Link href={hrefFor(currentPage + 1)}>Next</Link>
+                </Button>
+              ) : (
+                <Button variant="outline" size="sm" disabled>
+                  Next
+                </Button>
+              )}
+            </div>
+          </div>
         </CardContent>
       </Card>
     </div>

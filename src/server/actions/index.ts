@@ -22,52 +22,124 @@ import ExcelJS from "exceljs";
 
 export async function createCustomerAction(formData: FormData) {
   await requirePermission("customers.manage");
+  const name = String(formData.get("name") || "").trim();
+  if (!name) {
+    redirect("/app/customers?error=" + encodeURIComponent("Customer name is required"));
+  }
   await prisma.customer.create({
     data: {
-      name: String(formData.get("name")),
-      phone: String(formData.get("phone") || "") || null,
-      email: String(formData.get("email") || "") || null,
-      address: String(formData.get("address") || "") || null,
-      idNumber: String(formData.get("idNumber") || "") || null,
+      name,
+      phone: String(formData.get("phone") || "").trim() || null,
+      email: String(formData.get("email") || "").trim() || null,
+      address: String(formData.get("address") || "").trim() || null,
+      idNumber: String(formData.get("idNumber") || "").trim() || null,
     },
   });
   revalidatePath("/app/customers");
+  redirect("/app/customers?created=1");
 }
 
 export async function createAccountAction(formData: FormData) {
   await requirePermission("accounts.manage");
-  const account = await prisma.account.create({
-    data: {
-      accountNo: String(formData.get("accountNo")),
-      customerId: String(formData.get("customerId")),
-      zoneId: String(formData.get("zoneId")),
-      serviceAddress: String(formData.get("serviceAddress")),
-      customerClass: String(formData.get("customerClass") || "RESIDENTIAL") as CustomerClass,
-      tariffPlanId: String(formData.get("tariffPlanId") || "") || null,
-    },
-  });
-  await prisma.connection.create({
-    data: { accountId: account.id, label: "Primary" },
-  });
+  const accountNo = String(formData.get("accountNo") || "").trim();
+  const customerId = String(formData.get("customerId") || "").trim();
+  const zoneId = String(formData.get("zoneId") || "").trim();
+  const serviceAddress = String(formData.get("serviceAddress") || "").trim();
+  if (!accountNo || !customerId || !zoneId || !serviceAddress) {
+    redirect(
+      "/app/accounts?error=" +
+        encodeURIComponent("Account no, customer, zone, and service address are required"),
+    );
+  }
+  try {
+    const account = await prisma.account.create({
+      data: {
+        accountNo,
+        customerId,
+        zoneId,
+        serviceAddress,
+        customerClass: String(formData.get("customerClass") || "RESIDENTIAL") as CustomerClass,
+        tariffPlanId: String(formData.get("tariffPlanId") || "").trim() || null,
+      },
+    });
+    await prisma.connection.create({
+      data: { accountId: account.id, label: "Primary" },
+    });
+  } catch (err) {
+    const codeName =
+      err && typeof err === "object" && "code" in err
+        ? String((err as { code: string }).code)
+        : "";
+    if (codeName === "P2002") {
+      redirect(
+        "/app/accounts?error=" +
+          encodeURIComponent(`Account number ${accountNo} already exists`),
+      );
+    }
+    throw err;
+  }
   revalidatePath("/app/accounts");
+  redirect("/app/accounts?created=1");
 }
 
 export async function createMeterAction(formData: FormData) {
   await requirePermission("meters.manage");
+  const serialNo = String(formData.get("serialNo") || "").trim();
+  const accountId = String(formData.get("accountId") || "").trim();
+  const connectionIdRaw = String(formData.get("connectionId") || "").trim();
   const initial = Number(formData.get("initialReading") || 0);
-  await prisma.meter.create({
-    data: {
-      serialNo: String(formData.get("serialNo")),
-      connectionId: String(formData.get("connectionId")),
-      initialReading: initial,
-      lastReading: initial,
-      sizeMm: formData.get("sizeMm") ? Number(formData.get("sizeMm")) : null,
-      installDate: formData.get("installDate")
-        ? new Date(String(formData.get("installDate")))
-        : new Date(),
-    },
-  });
+  if (!serialNo) {
+    redirect("/app/meters?error=" + encodeURIComponent("Serial number is required"));
+  }
+  if (!Number.isFinite(initial) || initial < 0) {
+    redirect("/app/meters?error=" + encodeURIComponent("Initial reading must be zero or greater"));
+  }
+
+  let connectionId = connectionIdRaw;
+  if (!connectionId && accountId) {
+    const connection = await prisma.connection.findFirst({
+      where: { accountId, active: true },
+      orderBy: { createdAt: "asc" },
+    });
+    if (!connection) {
+      redirect(
+        "/app/meters?error=" +
+          encodeURIComponent("Selected account has no active connection"),
+      );
+    }
+    connectionId = connection.id;
+  }
+  if (!connectionId) {
+    redirect("/app/meters?error=" + encodeURIComponent("Select an account for this meter"));
+  }
+
+  try {
+    await prisma.meter.create({
+      data: {
+        serialNo,
+        connectionId,
+        initialReading: initial,
+        lastReading: initial,
+        sizeMm: formData.get("sizeMm") ? Number(formData.get("sizeMm")) : null,
+        installDate: formData.get("installDate")
+          ? new Date(String(formData.get("installDate")))
+          : new Date(),
+      },
+    });
+  } catch (err) {
+    const codeName =
+      err && typeof err === "object" && "code" in err
+        ? String((err as { code: string }).code)
+        : "";
+    if (codeName === "P2002") {
+      redirect(
+        "/app/meters?error=" + encodeURIComponent(`Serial ${serialNo} already exists`),
+      );
+    }
+    throw err;
+  }
   revalidatePath("/app/meters");
+  redirect("/app/meters?created=1");
 }
 
 export async function createZoneAction(formData: FormData) {
@@ -134,74 +206,122 @@ export async function updateTerminalAction(formData: FormData) {
 
 export async function createReadingAction(formData: FormData) {
   const session = await requirePermission("readings.enter");
-  await createReading({
-    meterId: String(formData.get("meterId")),
-    currentValue: Number(formData.get("currentValue")),
-    readingDate: new Date(String(formData.get("readingDate"))),
-    estimated: formData.get("estimated") === "on",
-    rollover: formData.get("rollover") === "on",
-    notes: String(formData.get("notes") || "") || undefined,
-    enteredById: session.user.id,
-    billingPeriod: String(formData.get("billingPeriod") || "") || undefined,
-  });
+  const meterId = String(formData.get("meterId") || "").trim();
+  const currentValue = Number(formData.get("currentValue"));
+  const readingDateRaw = String(formData.get("readingDate") || "").trim();
+  if (!meterId) {
+    redirect("/app/readings?error=" + encodeURIComponent("Select a meter"));
+  }
+  if (!Number.isFinite(currentValue)) {
+    redirect("/app/readings?error=" + encodeURIComponent("Enter a valid current reading"));
+  }
+  if (!readingDateRaw) {
+    redirect("/app/readings?error=" + encodeURIComponent("Reading date is required"));
+  }
+  try {
+    await createReading({
+      meterId,
+      currentValue,
+      readingDate: new Date(readingDateRaw),
+      estimated: formData.get("estimated") === "on",
+      rollover: formData.get("rollover") === "on",
+      notes: String(formData.get("notes") || "").trim() || undefined,
+      enteredById: session.user.id,
+      billingPeriod: String(formData.get("billingPeriod") || "").trim() || undefined,
+    });
+  } catch (err) {
+    if (isRedirectError(err)) throw err;
+    const message = err instanceof Error ? err.message : "Could not save reading";
+    redirect(`/app/readings?error=${encodeURIComponent(message)}`);
+  }
   revalidatePath("/app/readings");
+  redirect("/app/readings?created=1");
 }
 
 export async function approveReadingAction(formData: FormData) {
   const session = await requirePermission("readings.approve");
-  await approveReading(String(formData.get("readingId")), session.user.id);
+  const readingId = String(formData.get("readingId") || "").trim();
+  if (!readingId) {
+    redirect("/app/readings?error=" + encodeURIComponent("Missing reading"));
+  }
+  try {
+    await approveReading(readingId, session.user.id);
+  } catch (err) {
+    if (isRedirectError(err)) throw err;
+    const message = err instanceof Error ? err.message : "Could not approve reading";
+    redirect(`/app/readings?error=${encodeURIComponent(message)}`);
+  }
   revalidatePath("/app/readings");
+  redirect("/app/readings?approved=1");
 }
 
 export async function importReadingsAction(formData: FormData) {
   const session = await requirePermission("readings.import");
   const file = formData.get("file");
-  if (!(file instanceof File)) throw new Error("File required");
-  const buf = Buffer.from(await file.arrayBuffer());
-  const wb = new ExcelJS.Workbook();
-  // exceljs supports xlsx; also try CSV via text
-  const name = file.name.toLowerCase();
-  let rows: { serialNo: string; currentValue: number; readingDate: Date }[] = [];
+  if (!(file instanceof File) || file.size === 0) {
+    redirect("/app/readings?error=" + encodeURIComponent("Choose a CSV or XLSX file"));
+  }
+  try {
+    const buf = Buffer.from(await file.arrayBuffer());
+    const wb = new ExcelJS.Workbook();
+    const name = file.name.toLowerCase();
+    let rows: { serialNo: string; currentValue: number; readingDate: Date }[] = [];
 
-  if (name.endsWith(".csv")) {
-    const text = buf.toString("utf8");
-    const lines = text.split(/\r?\n/).filter(Boolean);
-    const [, ...data] = lines;
-    rows = data.map((line) => {
-      const [serialNo, currentValue, readingDate] = line.split(",").map((s) => s.trim());
-      return {
-        serialNo,
-        currentValue: Number(currentValue),
-        readingDate: new Date(readingDate),
-      };
-    });
-  } else {
-    await wb.xlsx.load(buf as unknown as ExcelJS.Buffer);
-    const sheet = wb.worksheets[0];
-    sheet.eachRow((row, i) => {
-      if (i === 1) return;
-      rows.push({
-        serialNo: String(row.getCell(1).value ?? ""),
-        currentValue: Number(row.getCell(2).value ?? 0),
-        readingDate: new Date(String(row.getCell(3).value ?? new Date().toISOString())),
+    if (name.endsWith(".csv")) {
+      const text = buf.toString("utf8");
+      const lines = text.split(/\r?\n/).filter(Boolean);
+      const [, ...data] = lines;
+      rows = data.map((line) => {
+        const [serialNo, currentValue, readingDate] = line.split(",").map((s) => s.trim());
+        return {
+          serialNo,
+          currentValue: Number(currentValue),
+          readingDate: new Date(readingDate),
+        };
       });
-    });
-  }
+    } else {
+      await wb.xlsx.load(buf as unknown as ExcelJS.Buffer);
+      const sheet = wb.worksheets[0];
+      if (!sheet) {
+        redirect("/app/readings?error=" + encodeURIComponent("Workbook has no sheets"));
+      }
+      sheet.eachRow((row, i) => {
+        if (i === 1) return;
+        rows.push({
+          serialNo: String(row.getCell(1).value ?? ""),
+          currentValue: Number(row.getCell(2).value ?? 0),
+          readingDate: new Date(String(row.getCell(3).value ?? new Date().toISOString())),
+        });
+      });
+    }
 
-  let ok = 0;
-  for (const r of rows) {
-    const meter = await prisma.meter.findUnique({ where: { serialNo: r.serialNo } });
-    if (!meter) continue;
-    await createReading({
-      meterId: meter.id,
-      currentValue: r.currentValue,
-      readingDate: r.readingDate,
-      enteredById: session.user.id,
-    });
-    ok += 1;
+    let ok = 0;
+    let skipped = 0;
+    for (const r of rows) {
+      if (!r.serialNo || !Number.isFinite(r.currentValue)) {
+        skipped += 1;
+        continue;
+      }
+      const meter = await prisma.meter.findUnique({ where: { serialNo: r.serialNo } });
+      if (!meter) {
+        skipped += 1;
+        continue;
+      }
+      await createReading({
+        meterId: meter.id,
+        currentValue: r.currentValue,
+        readingDate: r.readingDate,
+        enteredById: session.user.id,
+      });
+      ok += 1;
+    }
+    revalidatePath("/app/readings");
+    redirect(`/app/readings?imported=${ok}&skipped=${skipped}`);
+  } catch (err) {
+    if (isRedirectError(err)) throw err;
+    const message = err instanceof Error ? err.message : "Import failed";
+    redirect(`/app/readings?error=${encodeURIComponent(message)}`);
   }
-  revalidatePath("/app/readings");
-  void ok;
 }
 
 export async function generateBillsAction(formData: FormData) {
@@ -438,45 +558,77 @@ export async function createTariffAction(formData: FormData) {
 
 export async function replaceMeterAction(formData: FormData) {
   const session = await requirePermission("meters.replace");
-  const oldMeterId = String(formData.get("oldMeterId"));
+  const oldMeterId = String(formData.get("oldMeterId") || "").trim();
   const closing = Number(formData.get("closingReading"));
-  const newSerial = String(formData.get("newSerialNo"));
+  const newSerial = String(formData.get("newSerialNo") || "").trim();
   const opening = Number(formData.get("openingReading") || 0);
 
-  const old = await prisma.meter.findUniqueOrThrow({ where: { id: oldMeterId } });
-  await createReading({
-    meterId: old.id,
-    currentValue: closing,
-    readingDate: new Date(),
-    enteredById: session.user.id,
-    notes: "Closing reading for meter replacement",
-  });
+  if (!oldMeterId || !newSerial) {
+    redirect(
+      "/app/meters?error=" + encodeURIComponent("Select the old meter and enter a new serial"),
+    );
+  }
+  if (!Number.isFinite(closing)) {
+    redirect("/app/meters?error=" + encodeURIComponent("Closing reading is required"));
+  }
+  if (!Number.isFinite(opening) || opening < 0) {
+    redirect("/app/meters?error=" + encodeURIComponent("Opening reading must be zero or greater"));
+  }
 
-  await prisma.$transaction(async (tx) => {
-    const neu = await tx.meter.create({
-      data: {
-        serialNo: newSerial,
-        connectionId: old.connectionId,
-        initialReading: opening,
-        lastReading: opening,
-        installDate: new Date(),
-        status: "ACTIVE",
-      },
+  try {
+    const old = await prisma.meter.findUniqueOrThrow({ where: { id: oldMeterId } });
+    if (old.status !== "ACTIVE") {
+      redirect("/app/meters?error=" + encodeURIComponent("Only active meters can be replaced"));
+    }
+    await createReading({
+      meterId: old.id,
+      currentValue: closing,
+      readingDate: new Date(),
+      enteredById: session.user.id,
+      notes: "Closing reading for meter replacement",
     });
-    await tx.meter.update({
-      where: { id: old.id },
-      data: { status: "REPLACED", replacedById: neu.id },
-    });
-  });
 
-  await writeAudit({
-    userId: session.user.id,
-    action: "meter.replace",
-    entityType: "Meter",
-    entityId: oldMeterId,
-    metadata: { newSerial },
-  });
+    await prisma.$transaction(async (tx) => {
+      const neu = await tx.meter.create({
+        data: {
+          serialNo: newSerial,
+          connectionId: old.connectionId,
+          initialReading: opening,
+          lastReading: opening,
+          installDate: new Date(),
+          status: "ACTIVE",
+        },
+      });
+      await tx.meter.update({
+        where: { id: old.id },
+        data: { status: "REPLACED", replacedById: neu.id },
+      });
+    });
+
+    await writeAudit({
+      userId: session.user.id,
+      action: "meter.replace",
+      entityType: "Meter",
+      entityId: oldMeterId,
+      metadata: { newSerial },
+    });
+  } catch (err) {
+    if (isRedirectError(err)) throw err;
+    const codeName =
+      err && typeof err === "object" && "code" in err
+        ? String((err as { code: string }).code)
+        : "";
+    if (codeName === "P2002") {
+      redirect(
+        "/app/meters?error=" + encodeURIComponent(`Serial ${newSerial} already exists`),
+      );
+    }
+    const message = err instanceof Error ? err.message : "Meter replacement failed";
+    redirect(`/app/meters?error=${encodeURIComponent(message)}`);
+  }
+
   revalidatePath("/app/meters");
+  redirect("/app/meters?replaced=1");
 }
 
 export async function runCollectionsAction() {

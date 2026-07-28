@@ -1,126 +1,209 @@
+import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { formatM3 } from "@/lib/utils";
-import { createMeterAction, replaceMeterAction } from "@/server/actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { RegisterMeterDialog } from "@/components/meters/register-meter-dialog";
+import { ReplaceMeterDialog } from "@/components/meters/replace-meter-dialog";
 
-export default async function MetersPage() {
-  const [connections, meters] = await Promise.all([
-    prisma.connection.findMany({
-      include: { account: true },
-      orderBy: { createdAt: "desc" },
-    }),
-    prisma.meter.findMany({
-      include: { connection: { include: { account: true } } },
-      orderBy: { createdAt: "desc" },
-    }),
-  ]);
+const PAGE_SIZE = 20;
+
+export default async function MetersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{
+    page?: string;
+    q?: string;
+    created?: string;
+    replaced?: string;
+    error?: string;
+  }>;
+}) {
+  const params = await searchParams;
+  const q = (params.q || "").trim();
+  const requestedPage = Math.max(1, Number(params.page) || 1);
+
+  const where = q
+    ? {
+        OR: [
+          { serialNo: { contains: q, mode: "insensitive" as const } },
+          {
+            connection: {
+              account: { accountNo: { contains: q, mode: "insensitive" as const } },
+            },
+          },
+          {
+            connection: {
+              account: {
+                customer: { name: { contains: q, mode: "insensitive" as const } },
+              },
+            },
+          },
+        ],
+      }
+    : {};
+
+  const total = await prisma.meter.count({ where });
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const currentPage = Math.min(requestedPage, totalPages);
+  const skip = (currentPage - 1) * PAGE_SIZE;
+
+  const meters = await prisma.meter.findMany({
+    where,
+    include: {
+      connection: { include: { account: { include: { customer: true } } } },
+    },
+    orderBy: { createdAt: "desc" },
+    skip,
+    take: PAGE_SIZE,
+  });
+
+  function hrefFor(nextPage: number) {
+    const sp = new URLSearchParams();
+    if (q) sp.set("q", q);
+    if (nextPage > 1) sp.set("page", String(nextPage));
+    const qs = sp.toString();
+    return qs ? `/app/meters?${qs}` : "/app/meters";
+  }
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Meters</h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400">Meter registry and replacement</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">Meters</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Meter registry and replacement
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <ReplaceMeterDialog />
+          <RegisterMeterDialog />
+        </div>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Register meter</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form action={createMeterAction} className="grid gap-3 md:grid-cols-3">
-            <div className="space-y-1">
-              <Label>Serial no</Label>
-              <Input name="serialNo" required />
-            </div>
-            <div className="space-y-1">
-              <Label>Connection / account</Label>
-              <select name="connectionId" required className="h-9 w-full rounded-md border px-2 text-sm">
-                {connections.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.account.accountNo} — {c.label ?? "Connection"}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-1">
-              <Label>Initial reading</Label>
-              <Input name="initialReading" type="number" step="0.001" defaultValue="0" />
-            </div>
-            <div>
-              <Button type="submit">Create</Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
+      {params.created === "1" ? (
+        <div className="rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-800 dark:border-teal-900 dark:bg-teal-950/40 dark:text-teal-200">
+          Meter registered
+        </div>
+      ) : null}
+      {params.replaced === "1" ? (
+        <div className="rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-800 dark:border-teal-900 dark:bg-teal-950/40 dark:text-teal-200">
+          Meter replaced
+        </div>
+      ) : null}
+      {params.error ? (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+          {params.error}
+        </div>
+      ) : null}
 
       <Card>
-        <CardHeader>
-          <CardTitle>Replace meter</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form action={replaceMeterAction} className="grid gap-3 md:grid-cols-4">
-            <div className="space-y-1">
-              <Label>Old meter</Label>
-              <select name="oldMeterId" required className="h-9 w-full rounded-md border px-2 text-sm">
-                {meters
-                  .filter((m) => m.status === "ACTIVE")
-                  .map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.serialNo} ({m.connection.account.accountNo})
-                    </option>
-                  ))}
-              </select>
-            </div>
-            <div className="space-y-1">
-              <Label>Closing reading</Label>
-              <Input name="closingReading" type="number" step="0.001" required />
-            </div>
-            <div className="space-y-1">
-              <Label>New serial</Label>
-              <Input name="newSerialNo" required />
-            </div>
-            <div className="space-y-1">
-              <Label>Opening reading</Label>
-              <Input name="openingReading" type="number" step="0.001" defaultValue="0" />
-            </div>
-            <div>
-              <Button type="submit">Replace</Button>
-            </div>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle>
+            All meters
+            <span className="ml-2 text-sm font-normal text-slate-500">({total})</span>
+          </CardTitle>
+          <form className="flex w-full gap-2 sm:w-auto" method="get">
+            <Input
+              name="q"
+              defaultValue={q}
+              placeholder="Search serial, account, customer…"
+              className="sm:w-72"
+            />
+            <Button type="submit" variant="outline">
+              Search
+            </Button>
           </form>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>All meters</CardTitle>
         </CardHeader>
-        <CardContent>
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b text-left text-slate-500 dark:text-slate-400">
-                <th className="py-2">Serial</th>
-                <th>Account</th>
-                <th>Last reading</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {meters.map((m) => (
-                <tr key={m.id} className="border-b border-slate-100">
-                  <td className="py-2 font-medium">{m.serialNo}</td>
-                  <td>{m.connection.account.accountNo}</td>
-                  <td>{formatM3(m.lastReading.toString())}</td>
-                  <td>
-                    <Badge variant={m.status === "ACTIVE" ? "success" : "muted"}>{m.status}</Badge>
-                  </td>
+        <CardContent className="space-y-4">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b text-left text-slate-500 dark:text-slate-400">
+                  <th className="py-2 pr-3">Serial</th>
+                  <th className="pr-3">Account</th>
+                  <th className="pr-3">Customer</th>
+                  <th className="pr-3">Last reading</th>
+                  <th>Status</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {meters.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-6 text-slate-500">
+                      {q
+                        ? "No meters match your search."
+                        : "No meters yet — register the first one."}
+                    </td>
+                  </tr>
+                ) : (
+                  meters.map((m) => (
+                    <tr
+                      key={m.id}
+                      className="border-b border-slate-100 dark:border-slate-800"
+                    >
+                      <td className="py-2.5 pr-3 font-medium text-slate-900 dark:text-slate-100">
+                        {m.serialNo}
+                      </td>
+                      <td className="pr-3">
+                        <Link
+                          className="text-teal-800 hover:underline dark:text-teal-400"
+                          href={`/app/accounts/${m.connection.account.id}`}
+                        >
+                          {m.connection.account.accountNo}
+                        </Link>
+                      </td>
+                      <td className="pr-3 text-slate-600 dark:text-slate-300">
+                        {m.connection.account.customer.name}
+                      </td>
+                      <td className="pr-3 tabular-nums">
+                        {formatM3(m.lastReading.toString())}
+                      </td>
+                      <td>
+                        <Badge variant={m.status === "ACTIVE" ? "success" : "muted"}>
+                          {m.status}
+                        </Badge>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4 text-sm dark:border-slate-800">
+            <p className="text-slate-500 dark:text-slate-400">
+              Page {currentPage} of {totalPages}
+              {total > 0 ? (
+                <span>
+                  {" "}
+                  · showing {skip + 1}–{Math.min(skip + PAGE_SIZE, total)} of {total}
+                </span>
+              ) : null}
+            </p>
+            <div className="flex gap-2">
+              {currentPage > 1 ? (
+                <Button asChild variant="outline" size="sm">
+                  <Link href={hrefFor(currentPage - 1)}>Previous</Link>
+                </Button>
+              ) : (
+                <Button variant="outline" size="sm" disabled>
+                  Previous
+                </Button>
+              )}
+              {currentPage < totalPages ? (
+                <Button asChild variant="outline" size="sm">
+                  <Link href={hrefFor(currentPage + 1)}>Next</Link>
+                </Button>
+              ) : (
+                <Button variant="outline" size="sm" disabled>
+                  Next
+                </Button>
+              )}
+            </div>
+          </div>
         </CardContent>
       </Card>
     </div>
