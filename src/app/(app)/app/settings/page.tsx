@@ -1,15 +1,27 @@
 import { prisma } from "@/lib/db";
-import { createZoneAction, updateSettingsAction } from "@/server/actions";
+import {
+  createTerminalAction,
+  createZoneAction,
+  updateSettingsAction,
+  updateTerminalAction,
+} from "@/server/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { CURRENCY_OPTIONS } from "@/lib/utils";
 
-export default async function SettingsPage() {
-  const [settings, zones] = await Promise.all([
+export default async function SettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
+  const { error } = await searchParams;
+  const [settings, zones, terminals] = await Promise.all([
     prisma.orgSettings.findFirst(),
     prisma.zone.findMany({ orderBy: { code: "asc" } }),
+    prisma.terminal.findMany({ orderBy: { code: "asc" } }),
   ]);
 
   const currency = settings?.currency?.toUpperCase() || "PHP";
@@ -22,6 +34,11 @@ export default async function SettingsPage() {
           Organization config and zones — currency applies across the app
         </p>
       </div>
+      {error ? (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+          {error}
+        </div>
+      ) : null}
 
       {settings ? (
         <Card>
@@ -139,6 +156,59 @@ export default async function SettingsPage() {
           </CardContent>
         </Card>
       ) : null}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Payment terminals</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Cashiers pick a terminal on the Payment desk. Deactivate to hide from the picker.
+          </p>
+          <form action={createTerminalAction} className="grid gap-3 md:grid-cols-3">
+            <div className="space-y-1">
+              <Label>Code</Label>
+              <Input name="code" placeholder="W4" required />
+            </div>
+            <div className="space-y-1">
+              <Label>Name</Label>
+              <Input name="name" placeholder="Window 4" required />
+            </div>
+            <div className="flex items-end">
+              <Button type="submit">Add terminal</Button>
+            </div>
+          </form>
+          <ul className="space-y-2 text-sm">
+            {terminals.map((t) => (
+              <li
+                key={t.id}
+                className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 py-2 dark:border-slate-800"
+              >
+                <div>
+                  <span className="font-medium">{t.code}</span> — {t.name}{" "}
+                  <Badge variant={t.active ? "success" : "muted"}>
+                    {t.active ? "Active" : "Inactive"}
+                  </Badge>
+                </div>
+                <form action={updateTerminalAction} className="flex flex-wrap items-end gap-2">
+                  <input type="hidden" name="terminalId" value={t.id} />
+                  <Input name="name" defaultValue={t.name} className="h-8 w-40" />
+                  <label className="flex items-center gap-1 text-xs">
+                    <input type="checkbox" name="active" value="1" defaultChecked={t.active} />
+                    Active
+                  </label>
+                  <Button type="submit" size="sm" variant="outline">
+                    Save
+                  </Button>
+                </form>
+              </li>
+            ))}
+            {terminals.length === 0 ? (
+              <li className="text-slate-500">No terminals yet — add Window 1 to get started.</li>
+            ) : null}
+          </ul>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

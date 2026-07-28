@@ -22,7 +22,7 @@ export default async function PaymentsPage({
 
   const dayStart = startOfDay(new Date());
 
-  const [currency, todayPayments] = await Promise.all([
+  const [currency, todayPayments, terminals] = await Promise.all([
     getOrgCurrency(),
     userId
       ? prisma.payment.findMany({
@@ -30,16 +30,30 @@ export default async function PaymentsPage({
             cashierId: userId,
             paidAt: { gte: dayStart },
           },
-          include: { account: { include: { customer: true } } },
+          include: {
+            account: { include: { customer: true } },
+            terminal: true,
+          },
           orderBy: { paidAt: "desc" },
           take: 100,
         })
       : Promise.resolve([]),
+    prisma.terminal.findMany({
+      where: { active: true },
+      orderBy: { code: "asc" },
+      select: { id: true, code: true, name: true },
+    }),
   ]);
+
+  if (!userId) {
+    return <p className="p-6 text-sm text-slate-500">Sign in to use the payment desk.</p>;
+  }
 
   return (
     <PaymentDesk
       currency={currency}
+      userId={userId}
+      terminals={terminals}
       canPrint={canPrint}
       canVoid={canVoid}
       receiptId={receipt}
@@ -56,6 +70,8 @@ export default async function PaymentsPage({
         accountNo: p.account.accountNo,
         customerName: p.account.customer.name,
         paidAt: p.paidAt.toISOString(),
+        terminalCode: p.terminal?.code ?? null,
+        terminalName: p.terminal?.name ?? null,
       }))}
     />
   );

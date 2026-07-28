@@ -126,6 +126,18 @@ async function ensureBase() {
     );
   }
 
+  for (const t of [
+    { code: "W1", name: "Window 1" },
+    { code: "W2", name: "Window 2" },
+    { code: "W3", name: "Window 3" },
+  ]) {
+    await prisma.terminal.upsert({
+      where: { code: t.code },
+      update: { name: t.name, active: true },
+      create: t,
+    });
+  }
+
   const resPlan = await prisma.tariffPlan.upsert({
     where: { code: "RES-STD" },
     update: {},

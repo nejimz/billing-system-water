@@ -123,6 +123,15 @@ model Zone {
   routes    Route[]
 }
 
+model Terminal {
+  id        String    @id @default(cuid())
+  code      String    @unique
+  name      String
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  payments  Payment[]
+}
+
 model Route {
   id     String @id @default(cuid())
   code   String @unique
@@ -301,6 +310,8 @@ model Payment {
   paidAt         DateTime      @default(now())
   cashierId      String?
   cashier        User?         @relation("PaymentCashier", fields: [cashierId], references: [id])
+  terminalId     String?
+  terminal       Terminal?     @relation(fields: [terminalId], references: [id])
   voidedAt       DateTime?
   voidReason     String?
   pdfPath        String?

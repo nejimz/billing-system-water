@@ -39,6 +39,14 @@ export type TodayPayment = {
   accountNo: string;
   customerName: string;
   paidAt: string;
+  terminalCode?: string | null;
+  terminalName?: string | null;
+};
+
+export type DeskTerminal = {
+  id: string;
+  code: string;
+  name: string;
 };
 
 type PaymentSummary = {
@@ -165,6 +173,8 @@ function SubmitButton({ disabled }: { disabled: boolean }) {
 export function PaymentDesk({
   currency,
   todayPayments,
+  terminals,
+  userId,
   canPrint,
   canVoid,
   receiptId,
@@ -173,6 +183,8 @@ export function PaymentDesk({
 }: {
   currency: string;
   todayPayments: TodayPayment[];
+  terminals: DeskTerminal[];
+  userId: string;
   canPrint: boolean;
   canVoid: boolean;
   receiptId?: string;
@@ -192,12 +204,33 @@ export function PaymentDesk({
   const [method, setMethod] = useState<MethodValue>("CASH");
   const [referenceNo, setReferenceNo] = useState("");
   const [tendered, setTendered] = useState("");
+  const [terminalId, setTerminalId] = useState("");
   const [openList, setOpenList] = useState(false);
   const [voidOpenId, setVoidOpenId] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const openedReceipt = useRef<string | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchSeq = useRef(0);
+
+  // Local calendar day (not UTC) so the key matches the cashier's till day.
+  const now = new Date();
+  const dayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const storageKey = `wbs-terminal-${userId}-${dayKey}`;
+
+  useEffect(() => {
+    const saved = localStorage.getItem(storageKey);
+    if (saved && terminals.some((t) => t.id === saved)) {
+      setTerminalId(saved);
+    }
+  }, [storageKey, terminals]);
+
+  function selectTerminal(id: string) {
+    setTerminalId(id);
+    if (id) localStorage.setItem(storageKey, id);
+    else localStorage.removeItem(storageKey);
+  }
+
+  const selectedTerminal = terminals.find((t) => t.id === terminalId);
 
   useEffect(() => {
     if (!receiptId || openedReceipt.current === receiptId) return;
@@ -275,6 +308,7 @@ export function PaymentDesk({
   const changeCents = method === "CASH" ? tenderedCents - amountCents : 0;
   const canSubmit =
     !!selectedId &&
+    !!terminalId &&
     amountCents > 0 &&
     (method !== "CASH" || !tendered || tenderedCents >= amountCents);
 
@@ -358,6 +392,14 @@ export function PaymentDesk({
         </div>
         <div className="flex gap-4 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm dark:border-slate-700 dark:bg-slate-900">
           <div>
+            <div className="text-xs uppercase tracking-wide text-slate-500">Terminal</div>
+            <div className="font-semibold">
+              {selectedTerminal
+                ? `${selectedTerminal.code} · ${selectedTerminal.name}`
+                : "Not selected"}
+            </div>
+          </div>
+          <div>
             <div className="text-xs uppercase tracking-wide text-slate-500">Today</div>
             <div className="font-semibold">{todayCount} payments</div>
           </div>
@@ -374,6 +416,34 @@ export function PaymentDesk({
             <CardTitle>Collect payment</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
+            <div className="space-y-1">
+              <Label htmlFor="terminal">Payment terminal</Label>
+              <select
+                id="terminal"
+                value={terminalId}
+                onChange={(e) => selectTerminal(e.target.value)}
+                className="h-10 w-full rounded-md border border-slate-300 bg-white px-2 text-sm dark:border-slate-600 dark:bg-slate-900"
+                required
+              >
+                <option value="">Select terminal…</option>
+                {terminals.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.code} — {t.name}
+                  </option>
+                ))}
+              </select>
+              {!terminalId ? (
+                <p className="text-xs text-amber-700 dark:text-amber-400">
+                  Choose a terminal before posting payments (saved for today on this browser).
+                </p>
+              ) : null}
+              {terminals.length === 0 ? (
+                <p className="text-xs text-red-600 dark:text-red-400">
+                  No active terminals — ask Admin to add one in Settings.
+                </p>
+              ) : null}
+            </div>
+
             <div className="relative space-y-1">
               <Label htmlFor="account-search">Account autocomplete</Label>
               <Input
@@ -500,6 +570,7 @@ export function PaymentDesk({
             <form action={postPaymentAction} className="space-y-4">
               <input type="hidden" name="accountId" value={selectedId ?? ""} />
               <input type="hidden" name="method" value={method} />
+              <input type="hidden" name="terminalId" value={terminalId} />
 
               <div className="space-y-2">
                 <Label>Payment method</Label>
@@ -633,7 +704,14 @@ export function PaymentDesk({
 
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle>Today&apos;s till</CardTitle>
+            <CardTitle>
+              Today&apos;s till
+              {selectedTerminal ? (
+                <span className="ml-2 text-sm font-normal text-slate-500">
+                  · {selectedTerminal.code}
+                </span>
+              ) : null}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             {todayPayments.length === 0 ? (
@@ -662,6 +740,12 @@ export function PaymentDesk({
                         </div>
                         {p.referenceNo ? (
                           <div className="mt-1 text-xs text-slate-500">Ref: {p.referenceNo}</div>
+                        ) : null}
+                        {p.terminalCode ? (
+                          <div className="mt-0.5 text-xs text-slate-500">
+                            Terminal: {p.terminalCode}
+                            {p.terminalName ? ` · ${p.terminalName}` : ""}
+                          </div>
                         ) : null}
                       </div>
                       {canPrint && p.receiptNo ? (

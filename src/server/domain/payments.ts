@@ -10,9 +10,16 @@ export async function postPayment(params: {
   amountCents: number;
   method: PaymentMethod;
   cashierId: string;
+  terminalId: string;
   referenceNo?: string | null;
 }) {
   if (params.amountCents <= 0) throw new Error("Amount must be positive");
+  if (!params.terminalId) throw new Error("Select a payment terminal");
+
+  const terminal = await prisma.terminal.findUnique({ where: { id: params.terminalId } });
+  if (!terminal || !terminal.active) {
+    throw new Error("Selected terminal is missing or inactive");
+  }
 
   const account = await prisma.account.findUniqueOrThrow({
     where: { id: params.accountId },
@@ -51,6 +58,7 @@ export async function postPayment(params: {
         referenceNo,
         receiptNo,
         cashierId: params.cashierId,
+        terminalId: params.terminalId,
         allocations: {
           create: allocations,
         },
@@ -81,7 +89,13 @@ export async function postPayment(params: {
     action: "payment.post",
     entityType: "Payment",
     entityId: payment.id,
-    metadata: { receiptNo: payment.receiptNo, amountCents: params.amountCents, referenceNo },
+    metadata: {
+      receiptNo: payment.receiptNo,
+      amountCents: params.amountCents,
+      referenceNo,
+      terminalId: params.terminalId,
+      terminalCode: terminal.code,
+    },
   });
 
   return payment;

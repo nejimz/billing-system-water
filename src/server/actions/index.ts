@@ -81,6 +81,57 @@ export async function createZoneAction(formData: FormData) {
   revalidatePath("/app/settings");
 }
 
+export async function createTerminalAction(formData: FormData) {
+  await requirePermission("settings.manage");
+  const code = String(formData.get("code") || "").trim().toUpperCase();
+  const name = String(formData.get("name") || "").trim();
+  if (!code || !name) {
+    redirect("/app/settings?error=" + encodeURIComponent("Terminal code and name are required"));
+  }
+  try {
+    await prisma.terminal.create({
+      data: { code, name, active: true },
+    });
+  } catch (err) {
+    const codeName =
+      err && typeof err === "object" && "code" in err
+        ? String((err as { code: string }).code)
+        : "";
+    if (codeName === "P2002") {
+      redirect(
+        "/app/settings?error=" + encodeURIComponent(`Terminal code ${code} already exists`),
+      );
+    }
+    throw err;
+  }
+  revalidatePath("/app/settings");
+  revalidatePath("/app/payments");
+}
+
+export async function updateTerminalAction(formData: FormData) {
+  await requirePermission("settings.manage");
+  const id = String(formData.get("terminalId"));
+  const name = String(formData.get("name") || "").trim();
+  const active = formData.get("active") === "1" || formData.get("active") === "on";
+  if (!id) {
+    redirect("/app/settings?error=" + encodeURIComponent("Missing terminal"));
+  }
+  try {
+    await prisma.terminal.update({
+      where: { id },
+      data: {
+        ...(name ? { name } : {}),
+        active,
+      },
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Could not update terminal";
+    redirect(`/app/settings?error=${encodeURIComponent(message)}`);
+  }
+  revalidatePath("/app/settings");
+  revalidatePath("/app/payments");
+}
+
 export async function createReadingAction(formData: FormData) {
   const session = await requirePermission("readings.enter");
   await createReading({
@@ -195,9 +246,13 @@ export async function cancelBillAction(formData: FormData) {
 export async function postPaymentAction(formData: FormData) {
   const session = await requirePermission("payments.post");
   const accountId = String(formData.get("accountId") || "");
+  const terminalId = String(formData.get("terminalId") || "");
   const amountCents = Math.round(Number(formData.get("amount")) * 100);
   if (!accountId) {
     redirect("/app/payments?error=" + encodeURIComponent("Select an account first"));
+  }
+  if (!terminalId) {
+    redirect("/app/payments?error=" + encodeURIComponent("Select a payment terminal"));
   }
   if (!(amountCents > 0)) {
     redirect("/app/payments?error=" + encodeURIComponent("Enter a payment amount greater than zero"));
@@ -208,6 +263,7 @@ export async function postPaymentAction(formData: FormData) {
       amountCents,
       method: String(formData.get("method") || "CASH") as PaymentMethod,
       cashierId: session.user.id,
+      terminalId,
       referenceNo: String(formData.get("referenceNo") || "").trim() || null,
     });
     try {

@@ -2,8 +2,11 @@ import { Suspense } from "react";
 import { prisma } from "@/lib/db";
 import { formatMoney, formatM3 } from "@/lib/utils";
 import { getOrgCurrency } from "@/lib/org";
+import { auth } from "@/auth";
+import type { Role } from "@prisma/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getReportAnalytics, parseReportPeriod } from "@/server/domain/reports";
+import { eodRowsToCsv, getEodCollections } from "@/server/domain/eod";
 import { ReportsFilters } from "@/components/reports/reports-filters";
 import { KpiCards } from "@/components/reports/kpi-cards";
 import { BilledCollectedChart } from "@/components/reports/billed-collected-chart";
@@ -11,63 +14,87 @@ import { AgingChart } from "@/components/reports/aging-chart";
 import { ConsumptionZoneChart } from "@/components/reports/consumption-zone-chart";
 import { PaymentMethodsChart } from "@/components/reports/payment-methods-chart";
 
+function parseLocalDate(value?: string): Date {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return new Date();
+  const [y, m, d] = value.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function formatLocalDate(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
 export default async function ReportsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ period?: string; zone?: string }>;
+  searchParams: Promise<{ period?: string; zone?: string; eodDate?: string }>;
 }) {
   const params = await searchParams;
   const period = parseReportPeriod(params.period);
   const zoneId = params.zone || "";
+  const session = await auth();
+  const role = session?.user?.role as Role | undefined;
+  const userId = session?.user?.id;
+  const eodDate = parseLocalDate(params.eodDate);
+  const eodDateValue = formatLocalDate(eodDate);
+  const cashierOnly = role === "CASHIER";
 
-  const [currency, analytics, zones, bills, payments, missing, accounts] = await Promise.all([
-    getOrgCurrency(),
-    getReportAnalytics({ period, zoneId: zoneId || null }),
-    prisma.zone.findMany({ where: { active: true }, orderBy: { code: "asc" } }),
-    prisma.bill.findMany({
-      where: {
-        status: { not: "CANCELLED" },
-        issuedAt: { not: null },
-        ...(zoneId ? { account: { zoneId } } : {}),
-      },
-      include: { account: true },
-      orderBy: { issuedAt: "desc" },
-      take: 50,
-    }),
-    prisma.payment.findMany({
-      where: {
-        status: "POSTED",
-        ...(zoneId ? { account: { zoneId } } : {}),
-      },
-      include: { cashier: true, account: true },
-      orderBy: { paidAt: "desc" },
-      take: 50,
-    }),
-    prisma.account.findMany({
-      where: {
-        status: "ACTIVE",
-        ...(zoneId ? { zoneId } : {}),
-        connections: {
-          some: {
-            meters: {
-              some: {
-                status: "ACTIVE",
-                readings: { none: { status: "APPROVED" } },
+  const [currency, analytics, zones, bills, payments, missing, accounts, eodRows] =
+    await Promise.all([
+      getOrgCurrency(),
+      getReportAnalytics({ period, zoneId: zoneId || null }),
+      prisma.zone.findMany({ where: { active: true }, orderBy: { code: "asc" } }),
+      prisma.bill.findMany({
+        where: {
+          status: { not: "CANCELLED" },
+          issuedAt: { not: null },
+          ...(zoneId ? { account: { zoneId } } : {}),
+        },
+        include: { account: true },
+        orderBy: { issuedAt: "desc" },
+        take: 50,
+      }),
+      prisma.payment.findMany({
+        where: {
+          status: "POSTED",
+          ...(zoneId ? { account: { zoneId } } : {}),
+        },
+        include: { cashier: true, account: true },
+        orderBy: { paidAt: "desc" },
+        take: 50,
+      }),
+      prisma.account.findMany({
+        where: {
+          status: "ACTIVE",
+          ...(zoneId ? { zoneId } : {}),
+          connections: {
+            some: {
+              meters: {
+                some: {
+                  status: "ACTIVE",
+                  readings: { none: { status: "APPROVED" } },
+                },
               },
             },
           },
         },
-      },
-      include: { customer: true },
-      take: 50,
-    }),
-    prisma.account.findMany({
-      where: { balanceCents: { gt: 0 }, ...(zoneId ? { zoneId } : {}) },
-      include: { customer: true },
-      orderBy: { balanceCents: "desc" },
-      take: 50,
-    }),
-  ]);
+        include: { customer: true },
+        take: 50,
+      }),
+      prisma.account.findMany({
+        where: { balanceCents: { gt: 0 }, ...(zoneId ? { zoneId } : {}) },
+        include: { customer: true },
+        orderBy: { balanceCents: "desc" },
+        take: 50,
+      }),
+      getEodCollections({
+        date: eodDate,
+        cashierId: cashierOnly ? userId : null,
+      }),
+    ]);
 
   const csvBilling = [
     "invoiceNo,accountNo,status,totalCents,paidCents",
@@ -76,6 +103,9 @@ export default async function ReportsPage({
         `${b.invoiceNo},${b.account.accountNo},${b.status},${b.totalCents},${b.amountPaidCents}`,
     ),
   ].join("\n");
+
+  const csvEod = eodRowsToCsv(eodRows);
+  const eodTotal = eodRows.reduce((s, r) => s + r.totalCents, 0);
 
   return (
     <div className="space-y-6">
@@ -87,8 +117,70 @@ export default async function ReportsPage({
       </div>
 
       <Suspense fallback={<div className="h-20 rounded-xl border bg-white dark:bg-slate-900" />}>
-        <ReportsFilters period={period} zoneId={zoneId} zones={zones} />
+        <ReportsFilters
+          period={period}
+          zoneId={zoneId}
+          zones={zones}
+          eodDate={eodDateValue}
+        />
       </Suspense>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>End-of-day collections</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-slate-500">
+            {eodDateValue}
+            {cashierOnly ? " · your payments only" : ""} · Total{" "}
+            <span className="font-medium text-slate-800 dark:text-slate-100">
+              {formatMoney(eodTotal, currency)}
+            </span>
+          </p>
+          <a
+            className="inline-block text-sm text-teal-700 underline dark:text-teal-400"
+            href={`data:text/csv;charset=utf-8,${encodeURIComponent(csvEod)}`}
+            download={`eod-${eodDateValue}.csv`}
+          >
+            Export EOD CSV
+          </a>
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b text-left text-slate-500 dark:text-slate-400">
+                <th className="py-2">Terminal</th>
+                <th>Cashier</th>
+                <th>Method</th>
+                <th>Count</th>
+                <th>Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {eodRows.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-3 text-slate-500">
+                    No posted payments for this date
+                  </td>
+                </tr>
+              ) : (
+                eodRows.map((r) => (
+                  <tr
+                    key={`${r.terminalId}-${r.cashierId}-${r.method}`}
+                    className="border-b border-slate-100 dark:border-slate-800"
+                  >
+                    <td className="py-2">
+                      {r.terminalCode} · {r.terminalName}
+                    </td>
+                    <td>{r.cashierName}</td>
+                    <td>{r.method}</td>
+                    <td>{r.count}</td>
+                    <td>{formatMoney(r.totalCents, currency)}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </CardContent>
+      </Card>
 
       <KpiCards
         billedCents={analytics.kpis.billedCents}

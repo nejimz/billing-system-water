@@ -9,10 +9,12 @@ export function ReportsFilters({
   period,
   zoneId,
   zones,
+  eodDate,
 }: {
   period: string;
   zoneId: string;
   zones: ZoneOption[];
+  eodDate: string;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -55,6 +57,16 @@ export function ReportsFilters({
             </option>
           ))}
         </select>
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="eodDate">EOD date</Label>
+        <input
+          id="eodDate"
+          type="date"
+          className="h-9 rounded-md border border-slate-300 bg-white px-2 text-sm dark:border-slate-600 dark:bg-slate-900"
+          value={eodDate}
+          onChange={(e) => update("eodDate", e.target.value)}
+        />
       </div>
     </div>
   );
