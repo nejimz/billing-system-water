@@ -71,13 +71,13 @@ export function AppSidebar({ groups }: { groups: SidebarNavGroup[] }) {
   return (
     <aside
       className={cn(
-        "flex shrink-0 flex-col border-r border-slate-200 bg-white transition-[width] duration-200 dark:border-slate-800 dark:bg-slate-900",
+        "sticky top-0 flex h-svh shrink-0 flex-col border-r border-slate-200 bg-white transition-[width] duration-200 dark:border-slate-800 dark:bg-slate-900",
         collapsed ? "w-16" : "w-60",
       )}
     >
       <div
         className={cn(
-          "flex items-center border-b border-slate-200 dark:border-slate-800",
+          "flex shrink-0 items-center border-b border-slate-200 dark:border-slate-800",
           collapsed ? "flex-col gap-2 px-2 py-3" : "justify-between gap-2 px-3 py-3",
         )}
       >
@@ -108,9 +108,20 @@ export function AppSidebar({ groups }: { groups: SidebarNavGroup[] }) {
         </Button>
       </div>
 
-      <nav className="flex flex-1 flex-col gap-4 overflow-y-auto p-2">
-        <div className="flex flex-col gap-4">
-          {mainGroups.map((group) => (
+      <nav className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-2">
+        {mainGroups.map((group) => (
+          <NavGroupBlock
+            key={group.id}
+            group={group}
+            collapsed={collapsed}
+            pathname={pathname}
+          />
+        ))}
+      </nav>
+
+      {bottomGroups.length > 0 ? (
+        <div className="shrink-0 border-t border-slate-200 p-2 dark:border-slate-800">
+          {bottomGroups.map((group) => (
             <NavGroupBlock
               key={group.id}
               group={group}
@@ -119,20 +130,7 @@ export function AppSidebar({ groups }: { groups: SidebarNavGroup[] }) {
             />
           ))}
         </div>
-
-        {bottomGroups.length > 0 ? (
-          <div className="mt-auto flex flex-col gap-4 border-t border-slate-200 pt-3 dark:border-slate-800">
-            {bottomGroups.map((group) => (
-              <NavGroupBlock
-                key={group.id}
-                group={group}
-                collapsed={collapsed}
-                pathname={pathname}
-              />
-            ))}
-          </div>
-        ) : null}
-      </nav>
+      ) : null}
     </aside>
   );
 }

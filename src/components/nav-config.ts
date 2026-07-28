@@ -90,7 +90,7 @@ export const NAV_GROUPS: NavGroupConfig[] = [
   },
   {
     id: "admin",
-    label: "Admin",
+    label: "Admin area",
     pinBottom: true,
     items: [
       { href: "/app/users", label: "Users", icon: "userCog", anyOf: ["users.manage"] },
