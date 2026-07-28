@@ -1,6 +1,9 @@
 import Link from "next/link";
+import type { Role } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { formatM3 } from "@/lib/utils";
+import { auth } from "@/auth";
+import { hasPermission } from "@/server/auth/permissions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,6 +27,11 @@ export default async function MetersPage({
   const params = await searchParams;
   const q = (params.q || "").trim();
   const requestedPage = Math.max(1, Number(params.page) || 1);
+
+  const session = await auth();
+  const role = session?.user?.role as Role | undefined;
+  const canRegister = role ? hasPermission(role, "meters.manage") : false;
+  const canReplace = role ? hasPermission(role, "meters.replace") : false;
 
   const where = q
     ? {
@@ -77,10 +85,12 @@ export default async function MetersPage({
             Meter registry and replacement
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <ReplaceMeterDialog />
-          <RegisterMeterDialog />
-        </div>
+        {canRegister || canReplace ? (
+          <div className="flex flex-wrap gap-2">
+            {canReplace ? <ReplaceMeterDialog /> : null}
+            {canRegister ? <RegisterMeterDialog /> : null}
+          </div>
+        ) : null}
       </div>
 
       {params.created === "1" ? (

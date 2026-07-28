@@ -1,7 +1,10 @@
 import Link from "next/link";
+import type { Role } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { formatMoney, cn } from "@/lib/utils";
 import { getOrgCurrency } from "@/lib/org";
+import { auth } from "@/auth";
+import { hasPermission } from "@/server/auth/permissions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -34,6 +37,10 @@ export default async function AccountsPage({
   const q = (params.q || "").trim();
   const requestedPage = Math.max(1, Number(params.page) || 1);
 
+  const session = await auth();
+  const role = session?.user?.role as Role | undefined;
+  const canManage = role ? hasPermission(role, "accounts.manage") : false;
+
   const where = q
     ? {
         OR: [
@@ -54,8 +61,12 @@ export default async function AccountsPage({
 
   const [currency, zones, tariffs, total] = await Promise.all([
     getOrgCurrency(),
-    prisma.zone.findMany({ where: { active: true }, orderBy: { code: "asc" } }),
-    prisma.tariffPlan.findMany({ where: { active: true }, orderBy: { code: "asc" } }),
+    canManage
+      ? prisma.zone.findMany({ where: { active: true }, orderBy: { code: "asc" } })
+      : Promise.resolve([]),
+    canManage
+      ? prisma.tariffPlan.findMany({ where: { active: true }, orderBy: { code: "asc" } })
+      : Promise.resolve([]),
     prisma.account.count({ where }),
   ]);
 
@@ -86,10 +97,12 @@ export default async function AccountsPage({
           <h1 className="text-2xl font-semibold">Accounts</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">Billing accounts and balances</p>
         </div>
-        <CreateAccountDialog
-          zones={zones.map((z) => ({ id: z.id, code: z.code, name: z.name }))}
-          tariffs={tariffs.map((t) => ({ id: t.id, code: t.code }))}
-        />
+        {canManage ? (
+          <CreateAccountDialog
+            zones={zones.map((z) => ({ id: z.id, code: z.code, name: z.name }))}
+            tariffs={tariffs.map((t) => ({ id: t.id, code: t.code }))}
+          />
+        ) : null}
       </div>
 
       {params.created === "1" ? (

@@ -1,7 +1,9 @@
 import Link from "next/link";
-import type { ReadingStatus } from "@prisma/client";
+import type { ReadingStatus, Role } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { formatM3 } from "@/lib/utils";
+import { auth } from "@/auth";
+import { hasPermission } from "@/server/auth/permissions";
 import { approveReadingAction } from "@/server/actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -49,6 +51,12 @@ export default async function ReadingsPage({
       ? (statusFilter as ReadingStatus)
       : undefined;
   const requestedPage = Math.max(1, Number(params.page) || 1);
+
+  const session = await auth();
+  const role = session?.user?.role as Role | undefined;
+  const canEnter = role ? hasPermission(role, "readings.enter") : false;
+  const canImport = role ? hasPermission(role, "readings.import") : false;
+  const canApprove = role ? hasPermission(role, "readings.approve") : false;
 
   const where = {
     ...(status ? { status } : {}),
@@ -113,10 +121,12 @@ export default async function ReadingsPage({
             Manual entry, CSV/XLSX import, exceptions
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <ImportReadingsDialog />
-          <EnterReadingDialog />
-        </div>
+        {canEnter || canImport ? (
+          <div className="flex flex-wrap gap-2">
+            {canImport ? <ImportReadingsDialog /> : null}
+            {canEnter ? <EnterReadingDialog /> : null}
+          </div>
+        ) : null}
       </div>
 
       {params.created === "1" ? (
@@ -236,7 +246,7 @@ export default async function ReadingsPage({
                         </Badge>
                       </td>
                       <td className="text-right">
-                        {r.status === "EXCEPTION" ? (
+                        {canApprove && r.status === "EXCEPTION" ? (
                           <form action={approveReadingAction}>
                             <input type="hidden" name="readingId" value={r.id} />
                             <Button size="sm" variant="outline" type="submit">
