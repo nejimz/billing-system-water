@@ -106,7 +106,7 @@ export default async function DashboardPage() {
       href: "/app/billing",
     },
     {
-      label: "AR balance",
+      label: "Outstanding balances",
       value: formatMoney(arBalance, currency),
       href: "/app/reports",
       emphasize: arBalance > 0,

@@ -20,7 +20,7 @@ export function KpiCards({
     { label: "Billed", value: formatMoney(billedCents, currency) },
     { label: "Collected", value: formatMoney(collectedCents, currency) },
     { label: "Collection rate", value: `${collectionRatePct}%` },
-    { label: "Open AR", value: formatMoney(openArCents, currency) },
+    { label: "Outstanding balances", value: formatMoney(openArCents, currency) },
     { label: "Exception readings", value: String(exceptionReadings) },
   ];
 
