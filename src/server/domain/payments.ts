@@ -3,17 +3,7 @@ import type { PaymentMethod } from "@prisma/client";
 import { writeAudit } from "@/server/auth/audit";
 import { isSameDay } from "date-fns";
 import { openBillStatusAfterVoid } from "@/server/domain/collections";
-
-async function nextReceiptNo() {
-  const settings = await prisma.orgSettings.findFirst();
-  if (!settings) throw new Error("Org settings missing");
-  const seq = settings.nextReceiptSeq;
-  await prisma.orgSettings.update({
-    where: { id: settings.id },
-    data: { nextReceiptSeq: seq + 1 },
-  });
-  return `${settings.receiptPrefix}-${String(seq).padStart(6, "0")}`;
-}
+import { allocateDocNo } from "@/server/domain/doc-numbers";
 
 export async function postPayment(params: {
   accountId: string;
@@ -48,10 +38,11 @@ export async function postPayment(params: {
     remaining -= alloc;
   }
 
-  const receiptNo = await nextReceiptNo();
   const referenceNo = params.referenceNo?.trim() || null;
 
   const payment = await prisma.$transaction(async (tx) => {
+    const receiptNo = await allocateDocNo("receipt", tx);
+
     const p = await tx.payment.create({
       data: {
         accountId: params.accountId,
@@ -90,7 +81,7 @@ export async function postPayment(params: {
     action: "payment.post",
     entityType: "Payment",
     entityId: payment.id,
-    metadata: { receiptNo, amountCents: params.amountCents, referenceNo },
+    metadata: { receiptNo: payment.receiptNo, amountCents: params.amountCents, referenceNo },
   });
 
   return payment;

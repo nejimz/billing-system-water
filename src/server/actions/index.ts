@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/server/auth/session";
 import { createReading, approveReading } from "@/server/domain/readings";
@@ -193,22 +194,36 @@ export async function cancelBillAction(formData: FormData) {
 
 export async function postPaymentAction(formData: FormData) {
   const session = await requirePermission("payments.post");
-  const payment = await postPayment({
-    accountId: String(formData.get("accountId")),
-    amountCents: Math.round(Number(formData.get("amount")) * 100),
-    method: String(formData.get("method") || "CASH") as PaymentMethod,
-    cashierId: session.user.id,
-    referenceNo: String(formData.get("referenceNo") || "").trim() || null,
-  });
-  try {
-    await generateReceiptPdf(payment.id);
-    await enqueueReceiptPdf(payment.id);
-  } catch {
-    // optional
+  const accountId = String(formData.get("accountId") || "");
+  const amountCents = Math.round(Number(formData.get("amount")) * 100);
+  if (!accountId) {
+    redirect("/app/payments?error=" + encodeURIComponent("Select an account first"));
   }
-  revalidatePath("/app/payments");
-  revalidatePath("/app/accounts");
-  redirect(`/app/payments?receipt=${payment.id}`);
+  if (!(amountCents > 0)) {
+    redirect("/app/payments?error=" + encodeURIComponent("Enter a payment amount greater than zero"));
+  }
+  try {
+    const payment = await postPayment({
+      accountId,
+      amountCents,
+      method: String(formData.get("method") || "CASH") as PaymentMethod,
+      cashierId: session.user.id,
+      referenceNo: String(formData.get("referenceNo") || "").trim() || null,
+    });
+    try {
+      await generateReceiptPdf(payment.id);
+      await enqueueReceiptPdf(payment.id);
+    } catch {
+      // PDF optional; payment already posted
+    }
+    revalidatePath("/app/payments");
+    revalidatePath("/app/accounts");
+    redirect(`/app/payments?receipt=${payment.id}`);
+  } catch (err) {
+    if (isRedirectError(err)) throw err;
+    const message = err instanceof Error ? err.message : "Payment failed";
+    redirect(`/app/payments?error=${encodeURIComponent(message)}`);
+  }
 }
 
 export async function voidPaymentAction(formData: FormData) {

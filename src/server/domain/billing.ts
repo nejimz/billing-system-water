@@ -2,21 +2,11 @@ import { prisma } from "@/lib/db";
 import { addDays } from "date-fns";
 import { calculateBill } from "./tariff-engine";
 import { writeAudit } from "@/server/auth/audit";
+import { allocateDocNo } from "./doc-numbers";
 import { Decimal } from "@prisma/client/runtime/library";
 
 function toNum(v: Decimal | number | string) {
   return typeof v === "number" ? v : Number(v);
-}
-
-async function nextInvoiceNo() {
-  const settings = await prisma.orgSettings.findFirst();
-  if (!settings) throw new Error("Org settings missing");
-  const seq = settings.nextInvoiceSeq;
-  await prisma.orgSettings.update({
-    where: { id: settings.id },
-    data: { nextInvoiceSeq: seq + 1 },
-  });
-  return `${settings.invoicePrefix}-${String(seq).padStart(6, "0")}`;
 }
 
 export async function generateDraftBills(params: {
@@ -161,7 +151,7 @@ export async function issueBill(billId: string, userId: string) {
   if (bill.status !== "DRAFT") throw new Error("Only draft bills can be issued");
 
   const arrears = Math.max(0, bill.account.balanceCents);
-  const invoiceNo = await nextInvoiceNo();
+  const invoiceNo = await allocateDocNo("invoice");
   const dueDate = addDays(new Date(), settings.dueDays);
   const totalDue = bill.totalCents + arrears;
 

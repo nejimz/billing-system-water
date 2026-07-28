@@ -236,8 +236,13 @@ export function PaymentDesk({
   }
 
   function payInFull() {
-    if (!summary || summary.balanceCents <= 0) return;
-    setAmount(majorFromCents(summary.balanceCents));
+    if (!summary) return;
+    const unpaidFromBills = summary.openBills.reduce((s, b) => s + b.unpaidCents, 0);
+    const dueCents = Math.max(summary.balanceCents, unpaidFromBills);
+    if (dueCents <= 0) return;
+    const major = majorFromCents(dueCents);
+    setAmount(major);
+    if (method === "CASH") setTendered(major);
   }
 
   function clearSelection() {
@@ -468,8 +473,18 @@ export function PaymentDesk({
                       type="button"
                       variant="outline"
                       size="sm"
-                      disabled={!summary || summary.balanceCents <= 0}
-                      onClick={payInFull}
+                      disabled={
+                        !summary ||
+                        Math.max(
+                          summary.balanceCents,
+                          summary.openBills.reduce((s, b) => s + b.unpaidCents, 0),
+                        ) <= 0
+                      }
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        payInFull();
+                      }}
                     >
                       Pay in full
                     </Button>
