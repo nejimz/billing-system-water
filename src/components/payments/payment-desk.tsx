@@ -18,6 +18,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { TerminalReadingDialog } from "@/components/payments/terminal-reading-dialog";
 
 export type SearchableAccount = {
   id: string;
@@ -207,6 +215,8 @@ export function PaymentDesk({
   const [terminalId, setTerminalId] = useState("");
   const [openList, setOpenList] = useState(false);
   const [voidOpenId, setVoidOpenId] = useState<string | null>(null);
+  const [tipsOpen, setTipsOpen] = useState(false);
+  const [readingType, setReadingType] = useState<"x" | "z" | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const openedReceipt = useRef<string | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -365,12 +375,112 @@ export function PaymentDesk({
     searchRef.current?.focus();
   }
 
+  function openReading(type: "x" | "z") {
+    if (!terminalId) return;
+    setTipsOpen(false);
+    setReadingType(type);
+  }
+
+  useEffect(() => {
+    function isTypingTarget(el: EventTarget | null) {
+      if (!(el instanceof HTMLElement)) return false;
+      const tag = el.tagName;
+      return (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        el.isContentEditable
+      );
+    }
+
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      if (e.key === "?" || (e.key === "/" && e.shiftKey)) {
+        e.preventDefault();
+        setTipsOpen((v) => !v);
+        return;
+      }
+
+      if (e.key === "Escape") {
+        if (tipsOpen) {
+          e.preventDefault();
+          setTipsOpen(false);
+          return;
+        }
+        if (readingType) {
+          e.preventDefault();
+          setReadingType(null);
+          return;
+        }
+        if (!isTypingTarget(e.target)) {
+          clearSelection();
+        }
+        return;
+      }
+
+      if (tipsOpen || readingType) return;
+      if (isTypingTarget(e.target)) return;
+
+      if (e.key === "/" || e.key === "s" || e.key === "S") {
+        e.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select();
+        return;
+      }
+
+      if (e.key >= "1" && e.key <= "5") {
+        const idx = Number(e.key) - 1;
+        const next = METHODS[idx];
+        if (!next) return;
+        e.preventDefault();
+        setMethod(next.value);
+        if (next.value === "CASH") setReferenceNo("");
+        return;
+      }
+
+      if (e.key === "f" || e.key === "F") {
+        e.preventDefault();
+        payInFull();
+        return;
+      }
+
+      if (e.key === "x" || e.key === "X") {
+        if (!terminalId) return;
+        e.preventDefault();
+        openReading("x");
+        return;
+      }
+
+      if (e.key === "z" || e.key === "Z") {
+        if (!terminalId) return;
+        e.preventDefault();
+        openReading("z");
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [tipsOpen, readingType, terminalId, summary, method]);
+
+  const tips = [
+    { keys: "?", label: "Show or hide keyboard tips" },
+    { keys: "/ or S", label: "Focus account search" },
+    { keys: "Esc", label: "Clear selection / close dialog" },
+    { keys: "1–5", label: "Payment method (Cash → Cheque)" },
+    { keys: "F", label: "Pay in full" },
+    { keys: "X", label: "X-reading (your interim till)" },
+    { keys: "Z", label: "Z-reading (terminal day total)" },
+    { keys: "Print…", label: "Printing X/Z requires your password" },
+  ];
+
+
   return (
-    <div className="space-y-4">
+    <div className="flex h-full min-h-0 flex-col gap-2 overflow-hidden">
       {flashError ? (
         <div
           role="alert"
-          className="rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+          className="shrink-0 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
         >
           {flashError}
         </div>
@@ -378,74 +488,92 @@ export function PaymentDesk({
       {flashSuccess ? (
         <div
           role="status"
-          className="rounded-md border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
+          className="shrink-0 rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
         >
           {flashSuccess}
         </div>
       ) : null}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Payment desk</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Autocomplete search, collect payment, print receipt
-          </p>
-        </div>
-        <div className="flex gap-4 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm dark:border-slate-700 dark:bg-slate-900">
-          <div>
-            <div className="text-xs uppercase tracking-wide text-slate-500">Terminal</div>
-            <div className="font-semibold">
-              {selectedTerminal
-                ? `${selectedTerminal.code} · ${selectedTerminal.name}`
-                : "Not selected"}
+
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
+          <h1 className="text-xl font-semibold tracking-tight">Cash register</h1>
+          <select
+            id="terminal"
+            aria-label="Payment terminal"
+            value={terminalId}
+            onChange={(e) => selectTerminal(e.target.value)}
+            className="h-9 max-w-[14rem] rounded-md border border-slate-300 bg-white px-2 text-sm dark:border-slate-600 dark:bg-slate-900"
+          >
+            <option value="">Select terminal…</option>
+            {terminals.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.code} — {t.name}
+              </option>
+            ))}
+          </select>
+          <div className="hidden items-center gap-3 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900 sm:flex">
+            <div>
+              <span className="text-xs text-slate-500">Today </span>
+              <span className="font-semibold tabular-nums">{todayCount}</span>
+            </div>
+            <div>
+              <span className="text-xs text-slate-500">Collected </span>
+              <span className="font-semibold tabular-nums">
+                {formatMoney(todayTotal, currency)}
+              </span>
             </div>
           </div>
-          <div>
-            <div className="text-xs uppercase tracking-wide text-slate-500">Today</div>
-            <div className="font-semibold">{todayCount} payments</div>
-          </div>
-          <div>
-            <div className="text-xs uppercase tracking-wide text-slate-500">Collected</div>
-            <div className="font-semibold">{formatMoney(todayTotal, currency)}</div>
-          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={!terminalId}
+            onClick={() => openReading("x")}
+            title="X-reading (X)"
+          >
+            X-reading
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={!terminalId}
+            onClick={() => openReading("z")}
+            title="Z-reading (Z)"
+          >
+            Z-reading
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setTipsOpen(true)}
+            title="Keyboard tips (?)"
+          >
+            ?
+          </Button>
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-5">
-        <Card className="lg:col-span-3">
-          <CardHeader>
-            <CardTitle>Collect payment</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-1">
-              <Label htmlFor="terminal">Payment terminal</Label>
-              <select
-                id="terminal"
-                value={terminalId}
-                onChange={(e) => selectTerminal(e.target.value)}
-                className="h-10 w-full rounded-md border border-slate-300 bg-white px-2 text-sm dark:border-slate-600 dark:bg-slate-900"
-                required
-              >
-                <option value="">Select terminal…</option>
-                {terminals.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.code} — {t.name}
-                  </option>
-                ))}
-              </select>
-              {!terminalId ? (
-                <p className="text-xs text-amber-700 dark:text-amber-400">
-                  Choose a terminal before posting payments (saved for today on this browser).
-                </p>
-              ) : null}
-              {terminals.length === 0 ? (
-                <p className="text-xs text-red-600 dark:text-red-400">
-                  No active terminals — ask Admin to add one in Settings.
-                </p>
-              ) : null}
-            </div>
+      {!terminalId ? (
+        <p className="shrink-0 text-xs text-amber-700 dark:text-amber-400">
+          Choose a terminal before posting (saved for today on this browser).
+          {terminals.length === 0
+            ? " No active terminals — ask Admin to add one in Settings."
+            : ""}
+        </p>
+      ) : null}
 
-            <div className="relative space-y-1">
-              <Label htmlFor="account-search">Account autocomplete</Label>
+      <div className="grid min-h-0 flex-1 gap-3 overflow-hidden lg:grid-cols-5">
+        <Card className="flex min-h-0 flex-col overflow-hidden lg:col-span-3">
+          <CardHeader className="shrink-0 px-4 py-3 pb-2">
+            <CardTitle className="text-base">Collect payment</CardTitle>
+          </CardHeader>
+          <CardContent className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4 pt-0">
+            <div className="relative shrink-0 space-y-1">
+              <Label htmlFor="account-search">Account</Label>
               <Input
                 id="account-search"
                 ref={searchRef}
@@ -454,7 +582,7 @@ export function PaymentDesk({
                 aria-controls={listboxId}
                 aria-autocomplete="list"
                 autoFocus
-                placeholder="Type account no., name, phone, meter, or address…"
+                placeholder="Account no., name, phone, meter…"
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
@@ -467,14 +595,12 @@ export function PaymentDesk({
                 onKeyDown={onSearchKeyDown}
                 autoComplete="off"
               />
-              {searching ? (
-                <p className="text-xs text-slate-500">Searching…</p>
-              ) : null}
+              {searching ? <p className="text-xs text-slate-500">Searching…</p> : null}
               {openList && matches.length > 0 ? (
                 <ul
                   id={listboxId}
                   role="listbox"
-                  className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-md border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900"
+                  className="absolute z-20 mt-1 max-h-48 w-full overflow-auto rounded-md border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900"
                 >
                   {matches.map((a, i) => (
                     <li key={a.id} role="option" aria-selected={i === highlight}>
@@ -506,20 +632,21 @@ export function PaymentDesk({
             </div>
 
             {summaryLoading ? (
-              <p className="text-sm text-slate-500">Loading account…</p>
+              <p className="shrink-0 text-sm text-slate-500">Loading account…</p>
             ) : summary ? (
-              <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-950/50">
+              <div className="shrink-0 space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-950/50">
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <div className="text-lg font-semibold">{summary.customerName}</div>
+                  <div className="min-w-0">
+                    <div className="truncate font-semibold">{summary.customerName}</div>
                     <div className="text-sm text-slate-600 dark:text-slate-300">
                       {summary.accountNo} · {summary.zoneCode}
                     </div>
-                    <div className="text-sm text-slate-500">{summary.serviceAddress}</div>
                   </div>
                   <div className="text-right">
-                    <div className="text-xs uppercase tracking-wide text-slate-500">Balance due</div>
-                    <div className="text-2xl font-semibold tabular-nums">
+                    <div className="text-[11px] uppercase tracking-wide text-slate-500">
+                      Balance due
+                    </div>
+                    <div className="text-xl font-semibold tabular-nums">
                       {formatMoney(summary.balanceCents, currency)}
                     </div>
                     <Button type="button" variant="ghost" size="sm" onClick={clearSelection}>
@@ -528,27 +655,23 @@ export function PaymentDesk({
                   </div>
                 </div>
                 {summary.openBills.length > 0 ? (
-                  <div>
-                    <p className="mb-1 text-xs text-slate-500">
-                      Open bills (payment applies oldest first)
-                    </p>
-                    <table className="w-full text-sm">
+                  <div className="max-h-28 overflow-y-auto">
+                    <table className="w-full text-xs">
                       <thead>
                         <tr className="border-b text-left text-slate-500">
                           <th className="py-1">Invoice</th>
                           <th>Due</th>
-                          <th>Status</th>
                           <th className="text-right">Unpaid</th>
                         </tr>
                       </thead>
                       <tbody>
                         {summary.openBills.map((b) => (
-                          <tr key={b.id} className="border-b border-slate-200/60 dark:border-slate-800">
-                            <td className="py-1.5">{b.invoiceNo ?? "—"}</td>
+                          <tr
+                            key={b.id}
+                            className="border-b border-slate-200/60 dark:border-slate-800"
+                          >
+                            <td className="py-1">{b.invoiceNo ?? "—"}</td>
                             <td>{b.dueDate ? b.dueDate.slice(0, 10) : "—"}</td>
-                            <td>
-                              <Badge variant="muted">{b.status}</Badge>
-                            </td>
                             <td className="text-right tabular-nums">
                               {formatMoney(b.unpaidCents, currency)}
                             </td>
@@ -558,41 +681,43 @@ export function PaymentDesk({
                     </table>
                   </div>
                 ) : (
-                  <p className="text-sm text-slate-500">No open bills on this account.</p>
+                  <p className="text-xs text-slate-500">No open bills</p>
                 )}
               </div>
             ) : (
-              <p className="text-sm text-slate-500">
-                Start typing to autocomplete an account. Esc clears the form.
+              <p className="shrink-0 text-sm text-slate-500">
+                Type to find an account · Esc clears · ? for tips
               </p>
             )}
 
-            <form action={postPaymentAction} className="space-y-4">
+            <form action={postPaymentAction} className="mt-auto flex shrink-0 flex-col gap-3">
               <input type="hidden" name="accountId" value={selectedId ?? ""} />
               <input type="hidden" name="method" value={method} />
               <input type="hidden" name="terminalId" value={terminalId} />
 
-              <div className="space-y-2">
-                <Label>Payment method</Label>
-                <div className="flex flex-wrap gap-2">
-                  {METHODS.map((m) => {
+              <div className="space-y-1.5">
+                <Label>Method</Label>
+                <div className="flex flex-wrap gap-1.5">
+                  {METHODS.map((m, idx) => {
                     const Icon = m.icon;
                     const selected = method === m.value;
                     return (
                       <button
                         key={m.value}
                         type="button"
+                        title={`${idx + 1}`}
                         onClick={() => {
                           setMethod(m.value);
                           if (m.value === "CASH") setReferenceNo("");
                         }}
                         className={cn(
-                          "inline-flex min-h-10 items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition-colors",
+                          "inline-flex min-h-9 items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-sm font-medium transition-colors",
                           selected ? m.selected : cn("bg-white dark:bg-slate-900", m.idle),
                         )}
                       >
                         <Icon className="h-4 w-4 shrink-0" aria-hidden />
                         {m.label}
+                        <span className="text-[10px] opacity-60">{idx + 1}</span>
                       </button>
                     );
                   })}
@@ -607,7 +732,7 @@ export function PaymentDesk({
                     name="referenceNo"
                     value={referenceNo}
                     onChange={(e) => setReferenceNo(e.target.value)}
-                    placeholder="Optional — bank ref, cheque no., txn ID…"
+                    placeholder="Optional reference…"
                     autoComplete="off"
                   />
                 </div>
@@ -628,26 +753,24 @@ export function PaymentDesk({
                     onChange={(e) => setAmount(e.target.value)}
                     className="h-11 text-lg tabular-nums"
                   />
-                  <div className="flex min-h-6 items-center">
-                    <button
-                      type="button"
-                      disabled={
-                        !summary ||
-                        Math.max(
-                          summary.balanceCents,
-                          summary.openBills.reduce((s, b) => s + b.unpaidCents, 0),
-                        ) <= 0
-                      }
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        payInFull();
-                      }}
-                      className="text-sm font-medium text-teal-700 underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-40 disabled:no-underline dark:text-teal-400"
-                    >
-                      Pay in full
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    disabled={
+                      !summary ||
+                      Math.max(
+                        summary.balanceCents,
+                        summary.openBills.reduce((s, b) => s + b.unpaidCents, 0),
+                      ) <= 0
+                    }
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      payInFull();
+                    }}
+                    className="w-fit text-sm font-medium text-teal-700 underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-40 disabled:no-underline dark:text-teal-400"
+                  >
+                    Pay in full (F)
+                  </button>
                 </div>
 
                 {method === "CASH" ? (
@@ -663,36 +786,31 @@ export function PaymentDesk({
                       onChange={(e) => setTendered(e.target.value)}
                       className="h-11 text-lg tabular-nums"
                     />
-                    <div className="flex min-h-6 items-center">
-                      {tendered && amountCents > 0 ? (
-                        <p
-                          className={cn(
-                            "text-sm font-medium",
-                            changeCents < 0
-                              ? "text-red-600 dark:text-red-400"
-                              : "text-teal-700 dark:text-teal-400",
-                          )}
-                        >
-                          {changeCents < 0
-                            ? `Short ${formatMoney(-changeCents, currency)}`
-                            : `Change ${formatMoney(changeCents, currency)}`}
-                        </p>
-                      ) : (
-                        <p className="text-xs text-slate-500">
-                          Enter cash received to compute change
-                        </p>
-                      )}
-                    </div>
+                    {tendered && amountCents > 0 ? (
+                      <p
+                        className={cn(
+                          "text-sm font-medium",
+                          changeCents < 0
+                            ? "text-red-600 dark:text-red-400"
+                            : "text-teal-700 dark:text-teal-400",
+                        )}
+                      >
+                        {changeCents < 0
+                          ? `Short ${formatMoney(-changeCents, currency)}`
+                          : `Change ${formatMoney(changeCents, currency)}`}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-slate-500">Cash received → change</p>
+                    )}
                   </div>
                 ) : (
                   <div className="flex flex-col gap-1">
                     <Label className="text-transparent select-none" aria-hidden>
-                      Reference
+                      —
                     </Label>
                     <div className="flex h-11 items-center rounded-md border border-dashed border-slate-200 px-3 text-sm text-slate-500 dark:border-slate-700">
-                      Non-cash — no change calculation
+                      Non-cash — no change
                     </div>
-                    <div className="min-h-6" />
                   </div>
                 )}
               </div>
@@ -702,9 +820,9 @@ export function PaymentDesk({
           </CardContent>
         </Card>
 
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle>
+        <Card className="flex min-h-0 flex-col overflow-hidden lg:col-span-2">
+          <CardHeader className="shrink-0 px-4 py-3 pb-2">
+            <CardTitle className="text-base">
               Today&apos;s till
               {selectedTerminal ? (
                 <span className="ml-2 text-sm font-normal text-slate-500">
@@ -713,20 +831,20 @@ export function PaymentDesk({
               ) : null}
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-0">
             {todayPayments.length === 0 ? (
               <p className="text-sm text-slate-500">No payments posted yet today.</p>
             ) : (
-              <ul className="space-y-3">
+              <ul className="space-y-2">
                 {todayPayments.map((p) => (
                   <li
                     key={p.id}
-                    className="rounded-md border border-slate-200 p-3 text-sm dark:border-slate-700"
+                    className="rounded-md border border-slate-200 p-2.5 text-sm dark:border-slate-700"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div>
+                      <div className="min-w-0">
                         <div className="font-medium">{p.receiptNo ?? "—"}</div>
-                        <div className="text-slate-500">
+                        <div className="truncate text-slate-500">
                           {p.accountNo} · {p.customerName}
                         </div>
                         <div className="mt-0.5 flex flex-wrap items-center gap-2">
@@ -738,29 +856,20 @@ export function PaymentDesk({
                             {p.status}
                           </Badge>
                         </div>
-                        {p.referenceNo ? (
-                          <div className="mt-1 text-xs text-slate-500">Ref: {p.referenceNo}</div>
-                        ) : null}
-                        {p.terminalCode ? (
-                          <div className="mt-0.5 text-xs text-slate-500">
-                            Terminal: {p.terminalCode}
-                            {p.terminalName ? ` · ${p.terminalName}` : ""}
-                          </div>
-                        ) : null}
                       </div>
                       {canPrint && p.receiptNo ? (
                         <a
                           href={`/api/receipts/${p.id}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="shrink-0 text-sky-600 hover:underline dark:text-sky-400"
+                          className="shrink-0 text-xs text-sky-600 hover:underline dark:text-sky-400"
                         >
                           {p.pdfPath ? "Reprint" : "Print"}
                         </a>
                       ) : null}
                     </div>
                     {canVoid && p.status === "POSTED" ? (
-                      <div className="mt-2">
+                      <div className="mt-1.5">
                         {voidOpenId === p.id ? (
                           <form action={voidPaymentAction} className="flex flex-wrap gap-2">
                             <input type="hidden" name="paymentId" value={p.id} />
@@ -800,6 +909,44 @@ export function PaymentDesk({
           </CardContent>
         </Card>
       </div>
+
+      <p className="shrink-0 text-[11px] text-slate-500 dark:text-slate-400">
+        <kbd className="rounded border border-slate-300 px-1 dark:border-slate-600">?</kbd> tips
+        {!terminalId ? " · select terminal for X/Z" : ""}
+      </p>
+
+      <Dialog open={tipsOpen} onOpenChange={setTipsOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Keyboard tips</DialogTitle>
+            <DialogDescription>
+              Shortcuts work when you are not typing in a field.
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
+            {tips.map((tip) => (
+              <li
+                key={tip.keys}
+                className="flex items-center justify-between gap-4 py-2.5 first:pt-0 last:pb-0"
+              >
+                <span className="text-slate-600 dark:text-slate-300">{tip.label}</span>
+                <kbd className="shrink-0 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-xs dark:border-slate-700 dark:bg-slate-950">
+                  {tip.keys}
+                </kbd>
+              </li>
+            ))}
+          </ul>
+        </DialogContent>
+      </Dialog>
+
+      <TerminalReadingDialog
+        open={readingType !== null}
+        type={readingType}
+        terminalId={terminalId}
+        onOpenChange={(open) => {
+          if (!open) setReadingType(null);
+        }}
+      />
     </div>
   );
 }

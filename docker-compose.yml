@@ -19,8 +19,6 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    ports:
-      - "6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -33,12 +31,12 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     ports:
-      - "3001:3000"
+      - "3002:3000"
     environment:
       DATABASE_URL: postgresql://wbs:wbs@postgres:5432/water_billing?schema=public
       REDIS_URL: redis://redis:6379
       AUTH_SECRET: docker-dev-secret-change-me-water-billing
-      NEXTAUTH_URL: http://localhost:3001
+      NEXTAUTH_URL: http://localhost:3002
       AUTH_TRUST_HOST: "true"
       RUN_SEED: "true"
     volumes:
