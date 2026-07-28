@@ -326,41 +326,82 @@ export async function importReadingsAction(formData: FormData) {
 
 export async function generateBillsAction(formData: FormData) {
   const session = await requirePermission("bills.generate");
-  const periodStart = new Date(String(formData.get("periodStart")));
-  const periodEnd = new Date(String(formData.get("periodEnd")));
-  const zoneId = String(formData.get("zoneId") || "") || undefined;
-  await generateDraftBills({
-    periodStart,
-    periodEnd,
-    zoneId,
-    userId: session.user.id,
-  });
-  revalidatePath("/app/billing");
+  const periodStartRaw = String(formData.get("periodStart") || "").trim();
+  const periodEndRaw = String(formData.get("periodEnd") || "").trim();
+  if (!periodStartRaw || !periodEndRaw) {
+    redirect("/app/billing?error=" + encodeURIComponent("Period start and end are required"));
+  }
+  const periodStart = new Date(periodStartRaw);
+  const periodEnd = new Date(periodEndRaw);
+  if (Number.isNaN(periodStart.getTime()) || Number.isNaN(periodEnd.getTime())) {
+    redirect("/app/billing?error=" + encodeURIComponent("Enter valid period dates"));
+  }
+  if (periodEnd < periodStart) {
+    redirect("/app/billing?error=" + encodeURIComponent("Period end must be on or after start"));
+  }
+  const zoneId = String(formData.get("zoneId") || "").trim() || undefined;
+  try {
+    const result = await generateDraftBills({
+      periodStart,
+      periodEnd,
+      zoneId,
+      userId: session.user.id,
+    });
+    revalidatePath("/app/billing");
+    const generated = result.created.length;
+    const skipped = result.exceptions.length;
+    redirect(`/app/billing?generated=${generated}&skipped=${skipped}`);
+  } catch (err) {
+    if (isRedirectError(err)) throw err;
+    const message = err instanceof Error ? err.message : "Could not generate drafts";
+    redirect(`/app/billing?error=${encodeURIComponent(message)}`);
+  }
 }
 
 export async function issueSelectedBillsAction(formData: FormData) {
   const session = await requirePermission("bills.issue");
-  const ids = formData.getAll("billIds").map(String);
-  const issued = await issueBills(ids, session.user.id);
-  for (const b of issued) {
-    try {
-      await generateInvoicePdf(b.id);
-      await enqueueInvoicePdf(b.id);
-    } catch {
-      // pdf optional
-    }
+  const ids = formData.getAll("billIds").map(String).filter(Boolean);
+  if (ids.length === 0) {
+    redirect("/app/billing?error=" + encodeURIComponent("Select at least one draft bill"));
   }
-  revalidatePath("/app/billing");
+  try {
+    const issued = await issueBills(ids, session.user.id);
+    for (const b of issued) {
+      try {
+        await generateInvoicePdf(b.id);
+        await enqueueInvoicePdf(b.id);
+      } catch {
+        // pdf optional
+      }
+    }
+    revalidatePath("/app/billing");
+    redirect(`/app/billing?issued=${issued.length}`);
+  } catch (err) {
+    if (isRedirectError(err)) throw err;
+    const message = err instanceof Error ? err.message : "Could not issue bills";
+    redirect(`/app/billing?error=${encodeURIComponent(message)}`);
+  }
 }
 
 export async function cancelBillAction(formData: FormData) {
   const session = await requirePermission("bills.cancel");
-  await cancelBill(
-    String(formData.get("billId")),
-    session.user.id,
-    String(formData.get("reason") || "Cancelled"),
-  );
+  const billId = String(formData.get("billId") || "").trim();
+  const reason = String(formData.get("reason") || "").trim();
+  if (!billId) {
+    redirect("/app/billing?error=" + encodeURIComponent("Missing bill"));
+  }
+  if (!reason) {
+    redirect("/app/billing?error=" + encodeURIComponent("Cancellation reason is required"));
+  }
+  try {
+    await cancelBill(billId, session.user.id, reason);
+  } catch (err) {
+    if (isRedirectError(err)) throw err;
+    const message = err instanceof Error ? err.message : "Could not cancel bill";
+    redirect(`/app/billing?error=${encodeURIComponent(message)}`);
+  }
   revalidatePath("/app/billing");
+  redirect("/app/billing?cancelled=1");
 }
 
 export async function postPaymentAction(formData: FormData) {
@@ -633,36 +674,73 @@ export async function replaceMeterAction(formData: FormData) {
 
 export async function runCollectionsAction() {
   const session = await requirePermission("collections.run");
-  await runCollections(session.user.id);
+  try {
+    await runCollections(session.user.id);
+  } catch (err) {
+    if (isRedirectError(err)) throw err;
+    const message = err instanceof Error ? err.message : "Collections run failed";
+    redirect(`/app/collections?error=${encodeURIComponent(message)}`);
+  }
   revalidatePath("/app/collections");
   revalidatePath("/app");
   revalidatePath("/app/accounts");
   revalidatePath("/app/billing");
   revalidatePath("/app/reports");
+  redirect("/app/collections?ran=1");
 }
 
 export async function recordDisconnectAction(formData: FormData) {
   const session = await requirePermission("disconnect.record");
-  await recordDisconnect({
-    accountId: String(formData.get("accountId")),
-    userId: session.user.id,
-    reason: String(formData.get("reason") || "") || undefined,
-    feeCents: Math.round(Number(formData.get("fee") || 0) * 100),
-  });
+  const accountId = String(formData.get("accountId") || "").trim();
+  if (!accountId) {
+    redirect("/app/collections?error=" + encodeURIComponent("Missing account"));
+  }
+  const fee = Number(formData.get("fee") || 0);
+  if (!Number.isFinite(fee) || fee < 0) {
+    redirect("/app/collections?error=" + encodeURIComponent("Enter a valid fee"));
+  }
+  try {
+    await recordDisconnect({
+      accountId,
+      userId: session.user.id,
+      reason: String(formData.get("reason") || "").trim() || undefined,
+      feeCents: Math.round(fee * 100),
+    });
+  } catch (err) {
+    if (isRedirectError(err)) throw err;
+    const message = err instanceof Error ? err.message : "Could not suspend account";
+    redirect(`/app/collections?error=${encodeURIComponent(message)}`);
+  }
   revalidatePath("/app/collections");
   revalidatePath("/app/accounts");
-  revalidatePath(`/app/accounts/${String(formData.get("accountId"))}`);
+  revalidatePath(`/app/accounts/${accountId}`);
+  redirect("/app/collections?suspended=1");
 }
 
 export async function recordReconnectAction(formData: FormData) {
   const session = await requirePermission("disconnect.record");
-  await recordReconnect({
-    accountId: String(formData.get("accountId")),
-    userId: session.user.id,
-    reason: String(formData.get("reason") || "") || undefined,
-    feeCents: Math.round(Number(formData.get("fee") || 0) * 100),
-  });
+  const accountId = String(formData.get("accountId") || "").trim();
+  if (!accountId) {
+    redirect("/app/collections?error=" + encodeURIComponent("Missing account"));
+  }
+  const fee = Number(formData.get("fee") || 0);
+  if (!Number.isFinite(fee) || fee < 0) {
+    redirect("/app/collections?error=" + encodeURIComponent("Enter a valid fee"));
+  }
+  try {
+    await recordReconnect({
+      accountId,
+      userId: session.user.id,
+      reason: String(formData.get("reason") || "").trim() || undefined,
+      feeCents: Math.round(fee * 100),
+    });
+  } catch (err) {
+    if (isRedirectError(err)) throw err;
+    const message = err instanceof Error ? err.message : "Could not reconnect account";
+    redirect(`/app/collections?error=${encodeURIComponent(message)}`);
+  }
   revalidatePath("/app/collections");
   revalidatePath("/app/accounts");
-  revalidatePath(`/app/accounts/${String(formData.get("accountId"))}`);
+  revalidatePath(`/app/accounts/${accountId}`);
+  redirect("/app/collections?reconnected=1");
 }
