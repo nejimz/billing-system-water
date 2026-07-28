@@ -3,6 +3,14 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
+import {
+  Banknote,
+  Smartphone,
+  CreditCard,
+  Building2,
+  ScrollText,
+  type LucideIcon,
+} from "lucide-react";
 import { postPaymentAction, voidPaymentAction } from "@/server/actions";
 import { formatMoney, cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -51,14 +59,80 @@ type PaymentSummary = {
 };
 
 const METHODS = [
-  { value: "CASH", label: "Cash" },
-  { value: "MOBILE_MONEY", label: "Mobile" },
-  { value: "CARD", label: "Card" },
-  { value: "BANK_TRANSFER", label: "Bank" },
-  { value: "CHEQUE", label: "Cheque" },
+  {
+    value: "CASH",
+    label: "Cash",
+    icon: Banknote,
+    idle:
+      "border-teal-600 text-teal-800 hover:bg-teal-50 dark:border-teal-500 dark:text-teal-300 dark:hover:bg-teal-950/40",
+    selected: "border-teal-700 bg-teal-700 text-white dark:border-teal-600 dark:bg-teal-600",
+    badge:
+      "border-teal-200 bg-teal-50 text-teal-800 dark:border-teal-800 dark:bg-teal-950/50 dark:text-teal-300",
+  },
+  {
+    value: "MOBILE_MONEY",
+    label: "Mobile",
+    icon: Smartphone,
+    idle:
+      "border-sky-600 text-sky-800 hover:bg-sky-50 dark:border-sky-500 dark:text-sky-300 dark:hover:bg-sky-950/40",
+    selected: "border-sky-600 bg-sky-600 text-white dark:border-sky-500 dark:bg-sky-500",
+    badge:
+      "border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-300",
+  },
+  {
+    value: "CARD",
+    label: "Card",
+    icon: CreditCard,
+    idle:
+      "border-indigo-600 text-indigo-800 hover:bg-indigo-50 dark:border-indigo-500 dark:text-indigo-300 dark:hover:bg-indigo-950/40",
+    selected: "border-indigo-600 bg-indigo-600 text-white dark:border-indigo-500 dark:bg-indigo-500",
+    badge:
+      "border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300",
+  },
+  {
+    value: "BANK_TRANSFER",
+    label: "Bank",
+    icon: Building2,
+    idle:
+      "border-emerald-600 text-emerald-800 hover:bg-emerald-50 dark:border-emerald-500 dark:text-emerald-300 dark:hover:bg-emerald-950/40",
+    selected:
+      "border-emerald-600 bg-emerald-600 text-white dark:border-emerald-500 dark:bg-emerald-500",
+    badge:
+      "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300",
+  },
+  {
+    value: "CHEQUE",
+    label: "Cheque",
+    icon: ScrollText,
+    idle:
+      "border-amber-600 text-amber-900 hover:bg-amber-50 dark:border-amber-500 dark:text-amber-300 dark:hover:bg-amber-950/40",
+    selected: "border-amber-600 bg-amber-600 text-white dark:border-amber-500 dark:bg-amber-500",
+    badge:
+      "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-300",
+  },
 ] as const;
 
 type MethodValue = (typeof METHODS)[number]["value"];
+
+function methodMeta(method: string) {
+  return METHODS.find((m) => m.value === method) ?? METHODS[0];
+}
+
+function MethodBadge({ method }: { method: string }) {
+  const meta = methodMeta(method);
+  const Icon = meta.icon as LucideIcon;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium",
+        meta.badge,
+      )}
+    >
+      <Icon className="h-3 w-3 shrink-0" aria-hidden />
+      {meta.label}
+    </span>
+  );
+}
 
 function majorFromCents(cents: number) {
   return (cents / 100).toFixed(2);
@@ -430,24 +504,27 @@ export function PaymentDesk({
               <div className="space-y-2">
                 <Label>Payment method</Label>
                 <div className="flex flex-wrap gap-2">
-                  {METHODS.map((m) => (
-                    <button
-                      key={m.value}
-                      type="button"
-                      onClick={() => {
-                        setMethod(m.value);
-                        if (m.value === "CASH") setReferenceNo("");
-                      }}
-                      className={cn(
-                        "rounded-md border px-3 py-2 text-sm font-medium transition-colors",
-                        method === m.value
-                          ? "border-teal-700 bg-teal-700 text-white dark:border-teal-600 dark:bg-teal-600"
-                          : "border-slate-300 bg-white hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:hover:bg-slate-800",
-                      )}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
+                  {METHODS.map((m) => {
+                    const Icon = m.icon;
+                    const selected = method === m.value;
+                    return (
+                      <button
+                        key={m.value}
+                        type="button"
+                        onClick={() => {
+                          setMethod(m.value);
+                          if (m.value === "CASH") setReferenceNo("");
+                        }}
+                        className={cn(
+                          "inline-flex min-h-10 items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition-colors",
+                          selected ? m.selected : cn("bg-white dark:bg-slate-900", m.idle),
+                        )}
+                      >
+                        <Icon className="h-4 w-4 shrink-0" aria-hidden />
+                        {m.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -466,13 +543,23 @@ export function PaymentDesk({
               ) : null}
 
               <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <Label htmlFor="amount">Amount</Label>
-                    <Button
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="amount">Amount</Label>
+                  <Input
+                    id="amount"
+                    name="amount"
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    required
+                    placeholder="0.00"
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    className="h-11 text-lg tabular-nums"
+                  />
+                  <div className="flex min-h-6 items-center">
+                    <button
                       type="button"
-                      variant="outline"
-                      size="sm"
                       disabled={
                         !summary ||
                         Math.max(
@@ -485,55 +572,56 @@ export function PaymentDesk({
                         e.stopPropagation();
                         payInFull();
                       }}
+                      className="text-sm font-medium text-teal-700 underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-40 disabled:no-underline dark:text-teal-400"
                     >
                       Pay in full
-                    </Button>
+                    </button>
                   </div>
-                  <Input
-                    id="amount"
-                    name="amount"
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    required
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                    className="text-lg tabular-nums"
-                  />
                 </div>
 
                 {method === "CASH" ? (
-                  <div className="space-y-1">
+                  <div className="flex flex-col gap-1">
                     <Label htmlFor="tendered">Cash tendered</Label>
                     <Input
                       id="tendered"
                       type="number"
                       step="0.01"
                       min="0"
+                      placeholder="0.00"
                       value={tendered}
                       onChange={(e) => setTendered(e.target.value)}
-                      className="text-lg tabular-nums"
+                      className="h-11 text-lg tabular-nums"
                     />
-                    {tendered && amountCents > 0 ? (
-                      <p
-                        className={cn(
-                          "text-sm font-medium",
-                          changeCents < 0
-                            ? "text-red-600 dark:text-red-400"
-                            : "text-teal-700 dark:text-teal-400",
-                        )}
-                      >
-                        {changeCents < 0
-                          ? `Short ${formatMoney(-changeCents, currency)}`
-                          : `Change ${formatMoney(changeCents, currency)}`}
-                      </p>
-                    ) : (
-                      <p className="text-xs text-slate-500">Enter cash received to compute change</p>
-                    )}
+                    <div className="flex min-h-6 items-center">
+                      {tendered && amountCents > 0 ? (
+                        <p
+                          className={cn(
+                            "text-sm font-medium",
+                            changeCents < 0
+                              ? "text-red-600 dark:text-red-400"
+                              : "text-teal-700 dark:text-teal-400",
+                          )}
+                        >
+                          {changeCents < 0
+                            ? `Short ${formatMoney(-changeCents, currency)}`
+                            : `Change ${formatMoney(changeCents, currency)}`}
+                        </p>
+                      ) : (
+                        <p className="text-xs text-slate-500">
+                          Enter cash received to compute change
+                        </p>
+                      )}
+                    </div>
                   </div>
                 ) : (
-                  <div className="flex items-end text-sm text-slate-500">
-                    Non-cash — no change calculation
+                  <div className="flex flex-col gap-1">
+                    <Label className="text-transparent select-none" aria-hidden>
+                      Reference
+                    </Label>
+                    <div className="flex h-11 items-center rounded-md border border-dashed border-slate-200 px-3 text-sm text-slate-500 dark:border-slate-700">
+                      Non-cash — no change calculation
+                    </div>
+                    <div className="min-h-6" />
                   </div>
                 )}
               </div>
@@ -567,7 +655,7 @@ export function PaymentDesk({
                           <span className="tabular-nums font-medium">
                             {formatMoney(p.amountCents, currency)}
                           </span>
-                          <Badge variant="muted">{p.method}</Badge>
+                          <MethodBadge method={p.method} />
                           <Badge variant={p.status === "POSTED" ? "success" : "danger"}>
                             {p.status}
                           </Badge>
